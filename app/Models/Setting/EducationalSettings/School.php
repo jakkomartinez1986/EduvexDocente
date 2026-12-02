@@ -2,6 +2,7 @@
 
 namespace App\Models\Setting\EducationalSettings;
 
+use App\Support\MediaStorage;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $website
  * @property string|null $logo_path
  * @property string|null $report_logo_path
+ * @property-read string|null $logo_url
+ * @property-read string|null $report_logo_url
  * @property int $status
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -42,5 +45,15 @@ class School extends Model
     public function isActive(): bool
     {
         return $this->status === 1;
+    }
+
+    public function getLogoUrlAttribute(): ?string
+    {
+        return MediaStorage::url($this->logo_path);
+    }
+
+    public function getReportLogoUrlAttribute(): ?string
+    {
+        return MediaStorage::url($this->report_logo_path);
     }
 }

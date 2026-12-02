@@ -17,14 +17,15 @@ it('genera cursos de sincronización con formato Y-m-d H:i:s (portable)', functi
     // El cursor solo contiene cadenas Y-m-d H:i:s sin operadores de motor.
     $reflection->setAccessible(true);
     $cursor = $reflection->invoke($service, [
-        'attendance' => Carbon::parse('2026-09-10 10:00:00'),
-        'gradebook' => Carbon::parse('2026-09-10 10:00:00'),
+        'attendance' => ['at' => Carbon::parse('2026-09-10 10:00:00'), 'id' => 0],
+        'gradebook' => ['at' => Carbon::parse('2026-09-10 10:00:00'), 'id' => 0],
     ]);
 
     $decoded = json_decode((string) base64_decode($cursor, true), true);
 
     expect($decoded['v'])->toBe(1)
-        ->and($decoded['attendance'])->toBe('2026-09-10 10:00:00');
+        ->and($decoded['attendance'])->toBe('2026-09-10 10:00:00')
+        ->and($decoded['attendance_id'])->toBe(0);
 });
 
 it('decodifica un cursor válido sin errores de motor', function (): void {
@@ -39,10 +40,11 @@ it('decodifica un cursor válido sin errores de motor', function (): void {
         'gradebook' => '2026-09-01 07:00:00',
     ]));
 
-    /** @var array<string, Carbon> $decoded */
+    /** @var array<string, array{at: Carbon, id: int}> $decoded */
     $decoded = $reflection->invoke($service, $encoded);
 
-    expect($decoded['attendance']->format('Y-m-d H:i:s'))->toBe('2026-09-01 07:00:00');
+    expect($decoded['attendance']['at']->format('Y-m-d H:i:s'))->toBe('2026-09-01 07:00:00')
+        ->and($decoded['attendance']['id'])->toBe(0);
 });
 
 it('rechaza un cursor corrupto de forma portable', function (): void {

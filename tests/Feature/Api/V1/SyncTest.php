@@ -133,7 +133,7 @@ it('entrega upserts de asistencia en el pull y avanza el cursor', function (): v
     expect($third->diff($seenIds))->toBeEmpty();
 });
 
-it('pagina el pull con limit y no avanza el cursor mientras quede has_more', function (): void {
+it('pagina el pull con limit y avanza el cursor por keyset sin repetir la frontera', function (): void {
     $context = syncContext();
     [$a, $b] = $context['students'];
     $headers = bearerTokenFor($context['teacher']->user);
@@ -170,11 +170,13 @@ it('pagina el pull con limit y no avanza el cursor mientras quede has_more', fun
     $second = $this->getJson($url($cursor), $headers)
         ->assertOk()
         ->assertJsonCount(1, 'data.changes.attendance.upserts')
-        ->assertJsonPath('data.has_more.attendance', true);
+        ->assertJsonPath('data.has_more.attendance', false);
 
     $secondIds = collect($second->json('data.changes.attendance.upserts'))->pluck('id');
 
-    expect($firstIds->intersect($secondIds))->not->toBeEmpty()
+    // La siguiente página debe traer la continuación exacta, nunca la misma
+    // fila de la frontera (anti-bucle).
+    expect($firstIds->intersect($secondIds))->toBeEmpty()
         ->and(Attendance::query()->count())->toBe(2);
 
     $final = $this->getJson('/api/v1/sync/pull?'.http_build_query([
@@ -182,7 +184,7 @@ it('pagina el pull con limit y no avanza el cursor mientras quede has_more', fun
         'cursor' => $second->json('data.cursor'),
     ]), $headers)
         ->assertOk()
-        ->assertJsonCount(2, 'data.changes.attendance.upserts')
+        ->assertJsonCount(0, 'data.changes.attendance.upserts')
         ->assertJsonPath('data.has_more.attendance', false);
 });
 

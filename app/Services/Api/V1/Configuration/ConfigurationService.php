@@ -134,8 +134,8 @@ final class ConfigurationService
             'id' => $school->id,
             'name' => $school->name_school,
             'location' => $school->location,
-            'logo_url' => $school->logo_path,
-            'report_logo_url' => $school->report_logo_path,
+            'logo_url' => $school->logo_url,
+            'report_logo_url' => $school->report_logo_url,
             'timezone' => Config::get('app.timezone'),
         ];
     }
