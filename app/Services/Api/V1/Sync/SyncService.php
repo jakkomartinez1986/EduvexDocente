@@ -15,6 +15,7 @@ use App\Models\TeacherManagement\Attendances\ClassObservation;
 use App\Services\Api\V1\Academic\GradeRegistrationService;
 use App\Services\Api\V1\Academic\RecoveriesService;
 use App\Services\Api\V1\TeacherManagement\AttendanceRegistrationService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -122,10 +123,16 @@ final class SyncService
     }
 
     /**
-     * Pull incremental paginado: cambios por colección desde el watermark del
-     * cursor. Las colecciones que superan `$limit` marcan `has_more` y NO
-     * avanzan su watermark, de modo que la siguiente petición con el mismo
-     * cursor re-entrega la misma ventana (el merge local es idempotente).
+     * Pull incremental paginado por colección y keyset.
+     *
+     * Cada colección arranca desde su propio watermark `(updated_at, id)`.
+     * Cuando una colección supera `$limit` se devuelve `has_more=true` y el
+     * watermark avanza al ÚLTIMO registro realmente incluido (no al anterior),
+     * de modo que el siguiente request con el mismo cursor entrega la
+     * continuación exacta en vez de repetir la misma página para siempre.
+     *
+     * El cursor siempre contiene el watermark de ambas colecciones: pedir solo
+     * una no debe perder el progreso de la otra.
      *
      * @param  array<int, string>  $collections
      * @return array<string, mixed>
@@ -134,19 +141,22 @@ final class SyncService
     {
         $startedAt = microtime(true);
 
-        $since = $this->decodeCursor($cursor);
+        $watermarks = $this->decodeCursor($cursor);
         $boundary = Carbon::now();
 
         $changes = [];
         $hasMore = [];
 
         foreach ($collections as $collection) {
-            [$collectionChanges, $collectionHasMore] = $collection === 'attendance'
-                ? $this->attendanceChanges($teacher, $since['attendance'], $boundary, $limit)
-                : $this->gradebookChanges($teacher, $since['gradebook'], $boundary, $limit);
+            $key = $collection === 'attendance' ? 'attendance' : 'gradebook';
+
+            [$collectionChanges, $collectionHasMore, $nextWatermark] = $collection === 'attendance'
+                ? $this->attendanceChanges($teacher, $watermarks[$key], $boundary, $limit)
+                : $this->gradebookChanges($teacher, $watermarks[$key], $boundary, $limit);
 
             $changes[$collection] = $collectionChanges;
             $hasMore[$collection] = $collectionHasMore;
+            $watermarks[$key] = $nextWatermark;
         }
 
         // Trazabilidad de pull para monitoreo (Fase 11): volumen entregado
@@ -161,17 +171,9 @@ final class SyncService
             'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
         ]);
 
-        // Solo avanzan los watermarks de las colecciones entregadas completas.
-        $boundaries = [];
-
-        foreach ($collections as $collection) {
-            $key = $collection === 'attendance' ? 'attendance' : 'gradebook';
-            $boundaries[$key] = $hasMore[$collection] ? $since[$key] : $boundary;
-        }
-
         return [
             'changes' => $changes,
-            'cursor' => $this->encodeCursor($boundaries),
+            'cursor' => $this->encodeCursor($watermarks),
             'has_more' => $hasMore,
             'server_time' => $boundary->toISOString(),
         ];
@@ -521,9 +523,10 @@ final class SyncService
     /**
      * Upserts + tombstones de la colección attendance en la ventana dada.
      *
-     * @return array{array{upserts: array<int, array<string, mixed>>, tombstones: array<int, array<string, int|string>>}, bool}
+     * @param  array{at: Carbon, id: int}  $since
+     * @return array{array{upserts: array<int, array<string, mixed>>, tombstones: array<int, array<string, int|string>>}, bool, array{at: Carbon, id: int}}
      */
-    private function attendanceChanges(Teacher $teacher, Carbon $since, Carbon $boundary, int $limit): array
+    private function attendanceChanges(Teacher $teacher, array $since, Carbon $boundary, int $limit): array
     {
         $ownScheduleIds = ClassSchedule::query()
             ->where('teacher_id', $teacher->id)
@@ -531,16 +534,16 @@ final class SyncService
 
         $query = Attendance::query()
             ->whereIn('class_schedule_id', $ownScheduleIds)
-            ->whereNull('deleted_at')
-            ->whereBetween('updated_at', [$since, $boundary])
-            ->orderBy('updated_at')
-            ->orderBy('id');
+            ->whereNull('deleted_at');
+
+        $this->whereAfterWatermark($query, $since, $boundary);
+        $query->orderBy('updated_at')->orderBy('id');
 
         $rows = $query->limit($limit + 1)->get();
-        $hasMore = count($rows) > $limit;
+        $hasMore = $rows->count() > $limit;
+        $page = $rows->take($limit);
 
-        $upserts = $rows
-            ->take($limit)
+        $upserts = $page
             ->map(fn (Attendance $attendance): array => [
                 'id' => $attendance->id,
                 'schedule_id' => $attendance->class_schedule_id,
@@ -564,13 +567,15 @@ final class SyncService
                 'tombstones' => $this->tombstones($teacher, 'attendance', $since, $boundary),
             ],
             $hasMore,
+            $this->nextWatermark($page->last(), $boundary),
         ];
     }
 
     /**
-     * @return array{array{upserts: array<int, array<string, mixed>>, tombstones: array<int, array<string, int|string>>}, bool}
+     * @param  array{at: Carbon, id: int}  $since
+     * @return array{array{upserts: array<int, array<string, mixed>>, tombstones: array<int, array<string, int|string>>}, bool, array{at: Carbon, id: int}}
      */
-    private function gradebookChanges(Teacher $teacher, Carbon $since, Carbon $boundary, int $limit): array
+    private function gradebookChanges(Teacher $teacher, array $since, Carbon $boundary, int $limit): array
     {
         $ownActivityIds = Activity::query()
             ->whereIn('assessment_block_id', AssessmentBlock::query()->where('teacher_id', $teacher->id)->select('id'))
@@ -578,16 +583,16 @@ final class SyncService
 
         $query = ActivityGrade::query()
             ->whereIn('activity_id', $ownActivityIds)
-            ->whereNull('deleted_at')
-            ->whereBetween('updated_at', [$since, $boundary])
-            ->orderBy('updated_at')
-            ->orderBy('id');
+            ->whereNull('deleted_at');
+
+        $this->whereAfterWatermark($query, $since, $boundary);
+        $query->orderBy('updated_at')->orderBy('id');
 
         $rows = $query->limit($limit + 1)->get();
-        $hasMore = count($rows) > $limit;
+        $hasMore = $rows->count() > $limit;
+        $page = $rows->take($limit);
 
-        $upserts = $rows
-            ->take($limit)
+        $upserts = $page
             ->map(fn (ActivityGrade $grade): array => [
                 'activity_id' => $grade->activity_id,
                 'student_id' => $grade->student_id,
@@ -607,20 +612,69 @@ final class SyncService
                 ),
             ],
             $hasMore,
+            $this->nextWatermark($page->last(), $boundary),
         ];
     }
 
     /**
+     * Keyset: `(updated_at > wm) OR (updated_at = wm AND id > wm_id)`.
+     *
+     * El `id` es el desempate determinista cuando varias filas comparten el
+     * mismo segundo, lo que evita repetir la frontera o saltear registros.
+     *
+     * @template TModel of \Illuminate\Database\Eloquent\Model
+     *
+     * @param  Builder<TModel>  $query
+     * @param  array{at: Carbon, id: int}  $since
+     */
+    private function whereAfterWatermark(Builder $query, array $since, Carbon $boundary): void
+    {
+        $query->where(function (Builder $query) use ($since): void {
+            $query->where('updated_at', '>', $since['at'])
+                ->orWhere(function (Builder $query) use ($since): void {
+                    $query->where('updated_at', '=', $since['at'])
+                        ->where('id', '>', $since['id']);
+                });
+        })->where('updated_at', '<=', $boundary);
+    }
+
+    /**
+     * Watermark de la siguiente página: el último registro realmente incluido
+     * `(updated_at, id)` cuando hubo filas (haya o no `has_more`), para no
+     * re-entregar la frontera del mismo segundo. Si la página vino vacía,
+     * `now()` para no re-escanear la ventana histórica.
+     *
+     * @return array{at: Carbon, id: int}
+     */
+    private function nextWatermark(Attendance|ActivityGrade|null $last, Carbon $boundary): array
+    {
+        if ($last !== null) {
+            return [
+                'at' => Carbon::parse((string) $last->updated_at),
+                'id' => (int) $last->id,
+            ];
+        }
+
+        return ['at' => $boundary, 'id' => 0];
+    }
+
+    /**
      * @param  string|array<int, string>  $entities
+     * @param  array{at: Carbon, id: int}  $since
      * @return array<int, array<string, int|string>>
      */
-    private function tombstones(Teacher $teacher, string|array $entities, Carbon $since, Carbon $boundary): array
+    private function tombstones(Teacher $teacher, string|array $entities, array $since, Carbon $boundary): array
     {
+        // Los tombstones no se paginan por separado: se entregan completos en
+        // la ventana. `>=` re-entrega (idempotente) los del mismo segundo del
+        // watermark, evitando perder borrados creados justo en la frontera.
         return SyncTombstone::query()
             ->whereIn('entity', (array) $entities)
             ->where('owner_user_id', $teacher->user_id)
-            ->whereBetween('deleted_at', [$since, $boundary])
+            ->where('deleted_at', '>=', $since['at'])
+            ->where('deleted_at', '<=', $boundary)
             ->orderBy('deleted_at')
+            ->orderBy('id')
             ->get()
             ->map(fn (SyncTombstone $tombstone): array => [
                 'entity' => $tombstone->entity,
@@ -630,20 +684,27 @@ final class SyncService
     }
 
     /**
-     * Cursor opaco: base64(JSON {v:1, <colección>: Y-m-d H:i:s}).
+     * Cursor opaco: base64(JSON {v:1, <colección>: Y-m-d H:i:s, <colección>_id: int}).
      *
      * Los watermarks viajan en la MISMA pared de tiempo que la columna
      * `updated_at` de la BD (app.timezone), sin conversión de zona: comparar
      * contra ISO/UTC desplazaría las ventanas cuando app.timezone ≠ UTC.
      *
-     * @return array<string, Carbon>
+     * Compatibilidad: cursores viejos sin una colección (o sin `_id`) se
+     * decodifican con defaults seguros (epoch + id 0), por lo que re-piden
+     * esa colección desde el inicio en vez de entrar en bucle.
+     *
+     * @return array<string, array{at: Carbon, id: int}>
      */
     private function decodeCursor(?string $cursor): array
     {
-        $epoch = Carbon::parse('1970-01-01 00:00:00');
+        $state = [
+            'attendance' => $this->epochWatermark(),
+            'gradebook' => $this->epochWatermark(),
+        ];
 
         if ($cursor === null || trim($cursor) === '') {
-            return ['attendance' => $epoch, 'gradebook' => $epoch];
+            return $state;
         }
 
         $decoded = json_decode((string) base64_decode($cursor, true), true);
@@ -654,21 +715,49 @@ final class SyncService
             ]);
         }
 
+        foreach (['attendance', 'gradebook'] as $collection) {
+            $state[$collection] = $this->decodeWatermark($decoded, $collection);
+        }
+
+        return $state;
+    }
+
+    /**
+     * @param  array<string, mixed>  $decoded
+     * @return array{at: Carbon, id: int}
+     */
+    private function decodeWatermark(array $decoded, string $collection): array
+    {
+        $watermark = $decoded[$collection] ?? null;
+        $id = $decoded[$collection.'_id'] ?? 0;
+
         return [
-            'attendance' => isset($decoded['attendance']) ? Carbon::parse((string) $decoded['attendance']) : $epoch,
-            'gradebook' => isset($decoded['gradebook']) ? Carbon::parse((string) $decoded['gradebook']) : $epoch,
+            'at' => is_string($watermark) && trim($watermark) !== ''
+                ? Carbon::parse($watermark)
+                : $this->epochWatermark()['at'],
+            'id' => is_numeric($id) ? max(0, (int) $id) : 0,
         ];
     }
 
     /**
-     * @param  array<string, Carbon>  $boundaries
+     * @return array{at: Carbon, id: int}
      */
-    private function encodeCursor(array $boundaries): string
+    private function epochWatermark(): array
+    {
+        return ['at' => Carbon::parse('1970-01-01 00:00:00'), 'id' => 0];
+    }
+
+    /**
+     * @param  array<string, array{at: Carbon, id: int}>  $watermarks
+     */
+    private function encodeCursor(array $watermarks): string
     {
         $payload = ['v' => 1];
 
-        foreach ($boundaries as $collection => $boundary) {
-            $payload[$collection] = $boundary->format('Y-m-d H:i:s');
+        foreach (['attendance', 'gradebook'] as $collection) {
+            $watermark = $watermarks[$collection] ?? $this->epochWatermark();
+            $payload[$collection] = $watermark['at']->format('Y-m-d H:i:s');
+            $payload[$collection.'_id'] = $watermark['id'];
         }
 
         return base64_encode((string) json_encode($payload));

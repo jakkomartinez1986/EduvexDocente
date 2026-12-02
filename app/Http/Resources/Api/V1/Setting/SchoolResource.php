@@ -32,6 +32,8 @@ final class SchoolResource extends JsonResource
             'website' => $school->website,
             'logo_path' => $school->logo_path,
             'report_logo_path' => $school->report_logo_path,
+            'logo_url' => $school->logo_url,
+            'report_logo_url' => $school->report_logo_url,
             'status' => (int) $school->status,
         ];
     }

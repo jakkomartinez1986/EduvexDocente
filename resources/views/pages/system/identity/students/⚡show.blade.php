@@ -322,8 +322,8 @@ new #[Title('Detalle de Estudiante')] class extends Component {
                                 </div>
                                 <div class="cf-header">
                                     <div class="cf-logo">
-                                        @if($school && $school->logo_path)
-                                            <img src="{{ asset('storage/' . $school->logo_path) }}" alt="Logo" />
+                                        @if($school && $school->logo_url)
+                                            <img src="{{ $school->logo_url }}" alt="Logo" />
                                         @else
                                             IE
                                         @endif
@@ -336,8 +336,8 @@ new #[Title('Detalle de Estudiante')] class extends Component {
                                 </div>
                                 <div class="cf-body">
                                     <div class="cf-photo">
-                                        @if($this->student->user?->profile_photo_path)
-                                            <img src="{{ asset('storage/' . $this->student->user->profile_photo_path) }}" alt="Foto" />
+                                        @if($this->student->user?->profile_photo_url)
+                                            <img src="{{ $this->student->user->profile_photo_url }}" alt="Foto" />
                                         @else
                                             {{ $this->initials }}
                                         @endif
@@ -367,8 +367,8 @@ new #[Title('Detalle de Estudiante')] class extends Component {
                             <div class="carnet-back">
                                 <div class="cb-header">
                                     <div class="cb-logo">
-                                        @if($school && $school->logo_path)
-                                            <img src="{{ asset('storage/' . $school->logo_path) }}" alt="Logo" />
+                                        @if($school && $school->logo_url)
+                                            <img src="{{ $school->logo_url }}" alt="Logo" />
                                         @else
                                             IE
                                         @endif
