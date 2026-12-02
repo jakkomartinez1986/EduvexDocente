@@ -13,7 +13,6 @@ use App\Models\User;
 use App\Services\AcademicYearService;
 use App\Services\SchoolConfigService;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -292,8 +291,8 @@ new #[Title('Libro de Asistencias del Grado')] class extends Component {
             <div class="report-header mb-6 px-5 py-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-xl flex items-center justify-between print:border print:border-black print:rounded-none print:mb-4 print:px-4 print:py-3">
                 <div class="flex items-center gap-4">
                     <div class="logos-pdf">
-                        @if($schoolData && $schoolData->report_logo_path)
-                            <img src="{{ Storage::url($schoolData->report_logo_path) }}" alt="Logo Reporte"
+                        @if($schoolData && $schoolData->report_logo_url)
+                            <img src="{{ $schoolData->report_logo_url }}" alt="Logo Reporte"
                                  class="h-14 w-auto object-contain print:h-16"
                                  crossOrigin="anonymous"
                                  onerror="this.style.display='none'">
@@ -319,8 +318,8 @@ new #[Title('Libro de Asistencias del Grado')] class extends Component {
                         @endif
                     </div>
                     <div class="logos-pdf">
-                        @if($schoolData && $schoolData->logo_path)
-                            <img src="{{ Storage::url($schoolData->logo_path) }}" alt="Logo Institución"
+                        @if($schoolData && $schoolData->logo_url)
+                            <img src="{{ $schoolData->logo_url }}" alt="Logo Institución"
                                  class="h-12 w-auto object-contain print:h-14"
                                  crossOrigin="anonymous"
                                  onerror="this.style.display='none'">

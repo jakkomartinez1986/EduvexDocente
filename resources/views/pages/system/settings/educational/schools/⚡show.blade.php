@@ -47,8 +47,8 @@ new #[Title('Detalle de Colegio')] class extends Component {
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-1">
             <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 p-6 text-center">
-                @if ($this->school->logo_path)
-                    <img src="{{ asset('storage/' . $this->school->logo_path) }}" alt="{{ $this->school->name_school }}" class="w-20 h-20 rounded-xl mx-auto mb-4 object-cover" />
+                @if ($this->school->logo_url)
+                    <img src="{{ $this->school->logo_url }}" alt="{{ $this->school->name_school }}" class="w-20 h-20 rounded-xl mx-auto mb-4 object-cover" />
                 @else
                     <div class="mx-auto mb-4 flex size-20 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
                         <flux:icon.building-library class="size-10 text-zinc-400 dark:text-zinc-500" />

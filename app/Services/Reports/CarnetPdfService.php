@@ -83,12 +83,8 @@ class CarnetPdfService
             return [
                 'student' => $student,
                 'initials' => $initials ?: '??',
-                'photoUrl' => $student->user?->profile_photo_path
-                    ? asset('storage/'.$student->user->profile_photo_path)
-                    : null,
-                'logoUrl' => $school?->logo_path
-                    ? asset('storage/'.$school->logo_path)
-                    : null,
+                'photoUrl' => $student->user?->profile_photo_url,
+                'logoUrl' => $school?->logo_url,
                 'verificationCode' => strtoupper($student->student_code.'-'.$yearName),
                 'qrSvg' => $this->generateQrSvg($qrData),
             ];
@@ -149,12 +145,8 @@ class CarnetPdfService
         $carnet = [
             'student' => $student,
             'initials' => $initials,
-            'photoUrl' => $student->user?->profile_photo_path
-                ? asset('storage/'.$student->user->profile_photo_path)
-                : null,
-            'logoUrl' => $school?->logo_path
-                ? asset('storage/'.$school->logo_path)
-                : null,
+            'photoUrl' => $student->user?->profile_photo_url,
+            'logoUrl' => $school?->logo_url,
             'verificationCode' => strtoupper($student->student_code.'-'.$yearName),
             'qrSvg' => $this->generateQrSvg($qrData),
         ];
