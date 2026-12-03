@@ -6,6 +6,7 @@ namespace App\Support;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -26,7 +27,13 @@ final class ImportStorage
 
     public static function store(UploadedFile $file): string
     {
-        return $file->store(self::DIRECTORY, self::diskName());
+        $path = $file->store(self::DIRECTORY, self::diskName());
+
+        if ($path === false) {
+            throw new RuntimeException('No se pudo guardar el archivo temporal de importación.');
+        }
+
+        return $path;
     }
 
     public static function delete(?string $path): void
