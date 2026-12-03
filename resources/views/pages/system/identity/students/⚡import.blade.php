@@ -6,6 +6,7 @@ use App\Imports\StudentsImport;
 use App\Models\Setting\EducationalSettings\Grade;
 use App\Models\Setting\EducationalSettings\Nivel;
 use App\Models\Setting\EducationalSettings\Shift;
+use App\Support\ImportStorage;
 use Flux\Flux;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -135,11 +136,10 @@ new #[Title('Importar Estudiantes')] class extends Component {
         $this->validate();
 
         try {
-            $this->storedPath = $this->file->store('imports', 'local');
-            $fullPath = storage_path('app/private/' . $this->storedPath);
+            $this->storedPath = ImportStorage::store($this->file);
 
             $import = new StudentsImport(previewOnly: true, gradeId: $this->gradeId);
-            Excel::import($import, $fullPath);
+            Excel::import($import, $this->storedPath, ImportStorage::diskName());
 
             $this->previewData = $import->getRows();
             $this->totalRows = $import->getTotalRows();
@@ -157,11 +157,10 @@ new #[Title('Importar Estudiantes')] class extends Component {
         $this->importing = true;
 
         try {
-            $fullPath = storage_path('app/private/' . $this->storedPath);
             $import = new StudentsImport(previewOnly: false, gradeId: $this->gradeId);
-            Excel::import($import, $fullPath);
+            Excel::import($import, $this->storedPath, ImportStorage::diskName());
 
-            @unlink($fullPath);
+            ImportStorage::delete($this->storedPath);
 
             Flux::toast(
                 variant: 'success',
@@ -176,9 +175,8 @@ new #[Title('Importar Estudiantes')] class extends Component {
 
     public function resetImport(): void
     {
-        if ($this->storedPath && file_exists(storage_path('app/private/' . $this->storedPath))) {
-            @unlink(storage_path('app/private/' . $this->storedPath));
-        }
+        ImportStorage::delete($this->storedPath);
+
         $this->reset(['file', 'storedPath', 'previewData', 'totalRows', 'validRows', 'errorRows', 'showPreview', 'importing', 'errorMessage']);
     }
 }; ?>

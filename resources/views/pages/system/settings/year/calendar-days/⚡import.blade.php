@@ -6,10 +6,12 @@ use App\Exports\CalendarDaysTemplateExport;
 use App\Imports\CalendarDaysImport;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Services\AcademicYearService;
+use App\Support\ImportStorage;
 use Flux\Flux;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Maatwebsite\Excel\Excel as ExcelWriter;
 use Maatwebsite\Excel\Facades\Excel;
 
 new #[Title('Importar Calendario')] class extends Component {
@@ -64,11 +66,10 @@ new #[Title('Importar Calendario')] class extends Component {
         $this->validate();
 
         try {
-            $this->storedPath = $this->file->store('imports', 'local');
-            $fullPath = storage_path('app/private/' . $this->storedPath);
+            $this->storedPath = ImportStorage::store($this->file);
 
             $import = new CalendarDaysImport(previewOnly: true, yearId: $this->yearId);
-            Excel::import($import, $fullPath);
+            Excel::import($import, $this->storedPath, ImportStorage::diskName());
 
             $this->previewData = $import->getRows();
             $this->totalRows = $import->getTotalRows();
@@ -86,11 +87,10 @@ new #[Title('Importar Calendario')] class extends Component {
         $this->importing = true;
 
         try {
-            $fullPath = storage_path('app/private/' . $this->storedPath);
             $import = new CalendarDaysImport(previewOnly: false, yearId: $this->yearId);
-            Excel::import($import, $fullPath);
+            Excel::import($import, $this->storedPath, ImportStorage::diskName());
 
-            @unlink($fullPath);
+            ImportStorage::delete($this->storedPath);
 
             Flux::toast(
                 variant: 'success',
@@ -103,28 +103,22 @@ new #[Title('Importar Calendario')] class extends Component {
         }
     }
 
-    public function downloadTemplate(): \Symfony\Component\HttpFoundation\Response
+    public function downloadTemplate(): \Symfony\Component\HttpFoundation\StreamedResponse
     {
         $fileName = 'plantilla_calendario_' . date('Y-m-d') . '.xlsx';
-        $fullPath = storage_path('app/private/' . $fileName);
+        $contents = Excel::raw(new CalendarDaysTemplateExport, ExcelWriter::XLSX);
 
-        if (!file_exists($fullPath)) {
-            Excel::store(new CalendarDaysTemplateExport, $fileName, 'private');
-        }
-
-        $headers = [
+        return response()->streamDownload(function () use ($contents): void {
+            echo $contents;
+        }, $fileName, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
-        ];
-
-        return response()->download($fullPath, $fileName, $headers);
+        ]);
     }
 
     public function resetImport(): void
     {
-        if ($this->storedPath && file_exists(storage_path('app/private/' . $this->storedPath))) {
-            @unlink(storage_path('app/private/' . $this->storedPath));
-        }
+        ImportStorage::delete($this->storedPath);
+
         $this->reset(['file', 'storedPath', 'previewData', 'totalRows', 'validRows', 'errorRows', 'showPreview', 'importing', 'errorMessage']);
     }
 }; ?>

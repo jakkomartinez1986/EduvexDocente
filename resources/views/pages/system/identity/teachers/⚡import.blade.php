@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Imports\TeachersImport;
+use App\Support\ImportStorage;
 use Flux\Flux;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -50,11 +51,10 @@ new #[Title('Importar Docentes')] class extends Component {
         $this->validate();
 
         try {
-            $this->storedPath = $this->file->store('imports', 'local');
-            $fullPath = storage_path('app/private/' . $this->storedPath);
+            $this->storedPath = ImportStorage::store($this->file);
 
             $import = new TeachersImport(previewOnly: true);
-            Excel::import($import, $fullPath);
+            Excel::import($import, $this->storedPath, ImportStorage::diskName());
 
             $this->previewData = $import->getRows();
             $this->totalRows = $import->getTotalRows();
@@ -72,11 +72,10 @@ new #[Title('Importar Docentes')] class extends Component {
         $this->importing = true;
 
         try {
-            $fullPath = storage_path('app/private/' . $this->storedPath);
             $import = new TeachersImport(previewOnly: false);
-            Excel::import($import, $fullPath);
+            Excel::import($import, $this->storedPath, ImportStorage::diskName());
 
-            @unlink($fullPath);
+            ImportStorage::delete($this->storedPath);
 
             Flux::toast(
                 variant: 'success',
@@ -91,9 +90,8 @@ new #[Title('Importar Docentes')] class extends Component {
 
     public function resetImport(): void
     {
-        if ($this->storedPath && file_exists(storage_path('app/private/' . $this->storedPath))) {
-            @unlink(storage_path('app/private/' . $this->storedPath));
-        }
+        ImportStorage::delete($this->storedPath);
+
         $this->reset(['file', 'storedPath', 'previewData', 'totalRows', 'validRows', 'errorRows', 'showPreview', 'importing', 'errorMessage']);
     }
 }; ?>

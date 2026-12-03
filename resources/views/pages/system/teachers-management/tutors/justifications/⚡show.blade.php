@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Identity\Users\Student;
 use App\Models\TeacherManagement\Attendances\Attendance;
+use App\Support\MediaStorage;
 use Flux\Flux;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -50,7 +51,7 @@ new #[Title('Justificar Inasistencias')] class extends Component {
         $path = $attendance->justification_file_path;
 
         if ($this->files[$attendanceId]) {
-            $path = $this->files[$attendanceId]->store('justifications', 'public');
+            $path = $this->files[$attendanceId]->store('justifications', MediaStorage::diskName());
         }
 
         $attendance->update([
@@ -90,7 +91,7 @@ new #[Title('Justificar Inasistencias')] class extends Component {
             $path = $attendance->justification_file_path;
 
             if ($this->files[$attendanceId]) {
-                $path = $this->files[$attendanceId]->store('justifications', 'public');
+                $path = $this->files[$attendanceId]->store('justifications', MediaStorage::diskName());
             }
 
             $attendance->update([
