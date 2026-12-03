@@ -26,12 +26,13 @@ use App\Services\AcademicYearService;
 use App\Services\Messaging\ChannelStatusService;
 use App\Services\Messaging\NotificationMessageBuilder;
 use App\Services\Messaging\WaMeLinkService;
+use App\Services\ReportStorageService;
 use App\Services\SchoolConfigService;
 use App\Jobs\SendChannelMessageJob;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Flux\Flux;
-use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
@@ -558,16 +559,16 @@ new #[Title('Libro de Incidencias')] class extends Component
         $pdf->setOption('isHtml5ParserEnabled', true);
 
         $fileName = 'notificacion-'.$notification->code.'.pdf';
-        $path = storage_path('app/public/whatsapp-pdfs/'.$fileName);
+        $disk = (string) config('filesystems.default');
+        $path = 'reports/notifications/'.$fileName;
 
-        File::ensureDirectoryExists(dirname($path));
-        file_put_contents($path, $pdf->output());
+        Storage::disk($disk)->put($path, $pdf->output());
 
-        $pdfUrl = url('storage/whatsapp-pdfs/'.$fileName);
+        $pdfUrl = app(ReportStorageService::class)->url($path);
 
         $payloads = $this->resolveWhatsAppPayloads($notification);
 
-        $this->sendTelegramForNotification($notification, $path, $fileName);
+        $this->sendTelegramForNotification($notification, $path, $fileName, $disk);
 
         if ($payloads === []) {
             Flux::toast(variant: 'warning', text: __('El representante no tiene celular registrado. Se descargó el PDF para enviarlo manualmente.'));
@@ -588,6 +589,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                     $path,
                     $fileName,
                     $channelRow?->id,
+                    $disk,
                 );
             }
 
@@ -621,7 +623,7 @@ new #[Title('Libro de Incidencias')] class extends Component
         }
     }
 
-    protected function sendTelegramForNotification(AcademicNotification $notification, ?string $pdfPath = null, ?string $pdfName = null): bool
+    protected function sendTelegramForNotification(AcademicNotification $notification, ?string $pdfPath = null, ?string $pdfName = null, ?string $pdfDisk = null): bool
     {
         if (! app(ChannelStatusService::class)->apiAvailable(ChannelConfiguration::CHANNEL_TELEGRAM)) {
             Flux::toast(variant: 'warning', text: __('Telegram no está habilitado o le faltan credenciales.'));
@@ -658,6 +660,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                 $pdfPath,
                 $pdfName,
                 $channelRow?->id,
+                $pdfDisk,
             );
         }
 
