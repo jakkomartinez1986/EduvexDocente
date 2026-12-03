@@ -205,7 +205,7 @@
             <tr>
                 <td class="header-logo">
                     @if ($school->report_logo_path)
-                        <img src="{{ asset('storage/' . $school->report_logo_path) }}" alt="Logo">
+                        <img src="{{ $school->report_logo_url }}" alt="Logo">
                     @endif
                 </td>
                 <td class="header-center">
@@ -219,7 +219,7 @@
                 </td>
                 <td class="header-right">
                     @if ($school->logo_path)
-                        <img src="{{ asset('storage/' . $school->logo_path) }}" alt="Logo">
+                        <img src="{{ $school->logo_url }}" alt="Logo">
                     @endif
                 </td>
             </tr>

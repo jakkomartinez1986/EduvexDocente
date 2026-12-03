@@ -15,8 +15,8 @@ use App\Models\User;
 use App\Services\AcademicYearService;
 use App\Services\SchoolConfigService;
 use App\Services\StaticCatalogService;
+use App\Support\MediaStorage;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Construye el paquete de configuración que un cliente offline (móvil o
@@ -91,17 +91,7 @@ final class OfflinePackageService
 
     private function logoDataUri(?string $path): ?string
     {
-        if ($path === null || $path === '') {
-            return null;
-        }
-
-        $disk = Storage::disk('public');
-
-        if (! $disk->exists($path)) {
-            return null;
-        }
-
-        return 'data:'.$disk->mimeType($path).';base64,'.base64_encode((string) $disk->get($path));
+        return MediaStorage::dataUri($path);
     }
 
     /**

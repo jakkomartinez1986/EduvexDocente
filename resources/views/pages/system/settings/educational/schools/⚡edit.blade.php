@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use App\Models\Setting\EducationalSettings\School;
+use App\Support\MediaStorage;
 use Flux\Flux;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -98,10 +98,10 @@ new #[Title('Editar Colegio')] class extends Component {
 
     protected function storeLogo($file, ?string $oldPath): string
     {
-        $path = $file->store('schools/logos', 'public');
+        $path = $file->store('schools/logos', MediaStorage::diskName());
 
         if ($oldPath) {
-            Storage::disk('public')->delete($oldPath);
+            MediaStorage::delete($oldPath);
         }
 
         return $path;
@@ -112,7 +112,7 @@ new #[Title('Editar Colegio')] class extends Component {
         $attribute = $field === 'report_logo_path' ? 'report_logo_path' : 'logo_path';
 
         if ($this->school->{$attribute}) {
-            Storage::disk('public')->delete($this->school->{$attribute});
+            MediaStorage::delete($this->school->{$attribute});
             $this->school->update([$attribute => null]);
         }
 
@@ -192,8 +192,8 @@ new #[Title('Editar Colegio')] class extends Component {
                         <div class="size-20 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 overflow-hidden flex items-center justify-center flex-shrink-0">
                             @if($logo)
                                 <img src="{{ $logo->temporaryUrl() }}" alt="{{ __('Logo') }}" class="w-full h-full object-cover" />
-                            @elseif($this->school->logo_path)
-                                <img src="{{ asset('storage/' . $this->school->logo_path) }}" alt="{{ $this->school->name_school }}" class="w-full h-full object-cover" />
+                            @elseif($this->school->logo_url)
+                                <img src="{{ $this->school->logo_url }}" alt="{{ $this->school->name_school }}" class="w-full h-full object-cover" />
                             @else
                                 <flux:icon.building-library class="size-10 text-zinc-300 dark:text-zinc-600" />
                             @endif
@@ -218,8 +218,8 @@ new #[Title('Editar Colegio')] class extends Component {
                         <div class="size-20 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 overflow-hidden flex items-center justify-center flex-shrink-0">
                             @if($reportLogo)
                                 <img src="{{ $reportLogo->temporaryUrl() }}" alt="{{ __('Logo') }}" class="w-full h-full object-cover" />
-                            @elseif($this->school->report_logo_path)
-                                <img src="{{ asset('storage/' . $this->school->report_logo_path) }}" alt="{{ $this->school->name_school }}" class="w-full h-full object-cover" />
+                            @elseif($this->school->report_logo_url)
+                                <img src="{{ $this->school->report_logo_url }}" alt="{{ $this->school->name_school }}" class="w-full h-full object-cover" />
                             @else
                                 <flux:icon.document-text class="size-10 text-zinc-300 dark:text-zinc-600" />
                             @endif

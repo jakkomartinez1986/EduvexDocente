@@ -7,6 +7,7 @@ use App\Models\Identity\Users\Student;
 use App\Models\Identity\Users\Teacher;
 use App\Notifications\ResetPasswordNotification;
 use App\Notifications\VerifyEmailNotification;
+use App\Support\MediaStorage;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -125,32 +126,26 @@ class User extends Authenticatable implements PasskeyUser
         return $this->hasOne(Student::class);
     }
 
-    public function defaultUserPhotoUrl()
+    public function getProfilePhotoUrlAttribute(): ?string
     {
-
-        if (is_null($this->profile_photo_path)) {
-
-            $fotografia = 'https://ui-avatars.com/api/?name='.$this->initials().'&background=6875F5&color=f5f5f5'; // &background=6875F5&color=f5f5f5
-
-        } else {
-            $fotografia = 'storage/'.$this->profile_photo_path;
-        }
-
-        return $fotografia;
+        return MediaStorage::url($this->profile_photo_path);
     }
 
-    public function defaultSignaturePhotoUrl()
+    public function getSignaturePhotoUrlAttribute(): ?string
     {
+        return MediaStorage::url($this->signature_photo_path);
+    }
 
-        if (is_null($this->signature_photo_path)) {
+    public function defaultUserPhotoUrl(): string
+    {
+        return $this->getProfilePhotoUrlAttribute()
+            ?? 'https://ui-avatars.com/api/?name='.$this->initials().'&background=6875F5&color=f5f5f5';
+    }
 
-            $signatureohoto = 'https://ui-avatars.com/api/?name=SF&background=6875F5&color=f5f5f5'; // &background=6875F5&color=f5f5f5
-
-        } else {
-            $signatureohoto = 'storage/'.$this->signature_photo_path;
-        }
-
-        return $signatureohoto;
+    public function defaultSignaturePhotoUrl(): string
+    {
+        return $this->getSignaturePhotoUrlAttribute()
+            ?? 'https://ui-avatars.com/api/?name=SF&background=6875F5&color=f5f5f5';
     }
 
     public function getFullNameAttribute()

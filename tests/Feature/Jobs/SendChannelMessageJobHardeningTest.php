@@ -10,6 +10,7 @@ use App\Services\Messaging\SendResult;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 function hardeningSeedNotification(): array
 {
@@ -110,4 +111,46 @@ it('handle marca el canal como enviado y no toca filas que no estén pendientes'
 
     expect($row->refresh()->status)->toBe('sent');
     expect($row->sent_at)->not->toBeNull();
+});
+
+it('descarga el adjunto desde el disco configurado antes de enviarlo', function (): void {
+    Storage::fake('s3');
+    Storage::disk('s3')->put('reports/notifications/n.pdf', 'pdf-bytes');
+
+    $temporaryPath = null;
+
+    $messaging = Mockery::mock(MessagingManager::class);
+    $messaging->shouldReceive('send')
+        ->once()
+        ->withArgs(function (string $channel, string $to, string $message, ?string $pdfPath, ?string $pdfName) use (&$temporaryPath): bool {
+            $temporaryPath = $pdfPath;
+
+            return $channel === 'telegram'
+                && $to === 'CHATID'
+                && $message === 'texto'
+                && is_string($pdfPath)
+                && is_file($pdfPath)
+                && file_get_contents($pdfPath) === 'pdf-bytes'
+                && $pdfName === 'n.pdf';
+        })
+        ->andReturn(SendResult::ok('42'));
+
+    (new SendChannelMessageJob('telegram', 'CHATID', 'texto', 'reports/notifications/n.pdf', 'n.pdf', null, 's3'))
+        ->handle($messaging);
+
+    expect($temporaryPath)->toBeString()
+        ->and(file_exists($temporaryPath))->toBeFalse();
+});
+
+it('envía sin adjunto cuando el archivo no existe en el disco configurado', function (): void {
+    Storage::fake('s3');
+
+    $messaging = Mockery::mock(MessagingManager::class);
+    $messaging->shouldReceive('send')
+        ->once()
+        ->with('telegram', 'CHATID', 'texto', null, 'n.pdf')
+        ->andReturn(SendResult::ok('42'));
+
+    (new SendChannelMessageJob('telegram', 'CHATID', 'texto', 'reports/notifications/no-existe.pdf', 'n.pdf', null, 's3'))
+        ->handle($messaging);
 });
