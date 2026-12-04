@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Imports\RepresentativesImport;
 use App\Support\ImportStorage;
 use Flux\Flux;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -54,14 +55,20 @@ new #[Title('Importar Representantes')] class extends Component {
             $this->storedPath = ImportStorage::store($this->file);
 
             $import = new RepresentativesImport(previewOnly: true);
-            Excel::import($import, $this->storedPath, ImportStorage::diskName());
+            ImportStorage::withLocalCopy($this->storedPath, fn (string $localPath) => Excel::import($import, $localPath));
 
             $this->previewData = $import->getRows();
             $this->totalRows = $import->getTotalRows();
             $this->validRows = $import->getValidRows();
             $this->errorRows = $import->getErrorRows();
             $this->showPreview = true;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Fallo al procesar la importación de representantes.', [
+                'disk' => ImportStorage::diskName(),
+                'stored_path' => $this->storedPath,
+                'exception' => $e,
+            ]);
+
             $this->errorMessage = 'Error al procesar el archivo: ' . $e->getMessage();
         }
     }
@@ -73,7 +80,7 @@ new #[Title('Importar Representantes')] class extends Component {
 
         try {
             $import = new RepresentativesImport(previewOnly: false);
-            Excel::import($import, $this->storedPath, ImportStorage::diskName());
+            ImportStorage::withLocalCopy($this->storedPath, fn (string $localPath) => Excel::import($import, $localPath));
 
             ImportStorage::delete($this->storedPath);
 
@@ -82,7 +89,13 @@ new #[Title('Importar Representantes')] class extends Component {
                 text: "Importacion completada. Registros procesados: {$this->totalRows}, validos: {$this->validRows}, con errores: {$this->errorRows}."
             );
             $this->redirect(route('system.identity.representatives.index'), navigate: true);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Fallo al confirmar la importación de representantes.', [
+                'disk' => ImportStorage::diskName(),
+                'stored_path' => $this->storedPath,
+                'exception' => $e,
+            ]);
+
             $this->importing = false;
             $this->errorMessage = 'Error al importar: ' . $e->getMessage();
         }
