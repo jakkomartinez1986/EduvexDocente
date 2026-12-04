@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Imports\Concerns\GeneratesSequentialCodes;
 use App\Imports\Concerns\TracksDnisInFile;
 use App\Models\Identity\Users\Student;
 use App\Models\Management\Enrollments\StudentEnrollment;
@@ -19,7 +20,7 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class StudentsImport implements ToCollection, WithHeadingRow
 {
-    use TracksDnisInFile;
+    use GeneratesSequentialCodes, TracksDnisInFile;
 
     protected bool $previewOnly;
 
@@ -41,9 +42,6 @@ class StudentsImport implements ToCollection, WithHeadingRow
     {
         $this->previewOnly = $previewOnly;
         $this->gradeId = $gradeId;
-
-        $lastStudent = Student::orderBy('id', 'desc')->first();
-        $this->currentCodeNumber = $lastStudent ? $lastStudent->id : 0;
 
         if ($gradeId) {
             $this->yearId = app(AcademicYearService::class)->getActiveYearId();
@@ -147,8 +145,13 @@ class StudentsImport implements ToCollection, WithHeadingRow
             $this->rows[] = $rowData;
 
             if (! $this->previewOnly && empty($rowData['errors'])) {
-                $this->currentCodeNumber++;
-                $studentCode = 'EST-'.str_pad($this->currentCodeNumber, 9, '0', STR_PAD_LEFT);
+                $studentCode = $this->nextSequentialCode(
+                    Student::class,
+                    'student_code',
+                    'EST-',
+                    9,
+                    $this->currentCodeNumber,
+                );
 
                 if ($existingUser) {
                     $existingUser->update([
