@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Setting\EducationalSettings\School;
 use App\Models\User;
 use App\Support\MediaStorage;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 it('resuelve urls y data uris desde el disco configurado', function (): void {
@@ -36,6 +37,40 @@ it('sirve los logos incluidos en public sin prefijo storage', function (): void 
 
     expect(MediaStorage::url($path))->toBe(asset($path))
         ->and(MediaStorage::dataUri($path))->toStartWith('data:image/jpeg;base64,');
+});
+
+it('guarda subidas sin depender de hashName en discos remotos', function (): void {
+    Storage::fake('media');
+    config()->set('filesystems.media_disk', 'media');
+
+    $tmp = (string) tempnam(sys_get_temp_dir(), 'media');
+    file_put_contents($tmp, 'contenido-logo');
+
+    $file = new class($tmp, 'logo.png', 'image/png', null, true) extends UploadedFile
+    {
+        public function hashName($path = null)
+        {
+            throw new RuntimeException('MediaStorage::store no debe usar hashName().');
+        }
+
+        public function readStream()
+        {
+            $stream = fopen('php://temp', 'r+');
+            fwrite($stream, 'contenido-logo');
+            rewind($stream);
+
+            return $stream;
+        }
+    };
+
+    $path = MediaStorage::store($file, 'schools/logos');
+
+    expect($path)->toStartWith('schools/logos/')
+        ->and($path)->toEndWith('.png')
+        ->and(Storage::disk('media')->exists($path))->toBeTrue()
+        ->and(Storage::disk('media')->get($path))->toBe('contenido-logo');
+
+    @unlink($tmp);
 });
 
 it('devuelve null cuando el archivo no existe', function (): void {

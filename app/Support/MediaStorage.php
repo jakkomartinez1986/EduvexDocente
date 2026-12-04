@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Support;
 
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use League\Flysystem\Local\LocalFilesystemAdapter;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -28,6 +32,39 @@ final class MediaStorage
         $disk = Storage::disk(self::diskName());
 
         return $disk;
+    }
+
+    public static function store(UploadedFile $file, string $directory): string
+    {
+        $directory = trim($directory, '/');
+        $path = ($directory !== '' ? $directory.'/' : '').Str::uuid()->toString().'.'.self::extension($file);
+        $diskName = self::diskName();
+
+        try {
+            $stream = self::stream($file);
+
+            try {
+                $stored = self::disk()->put($path, $stream);
+            } finally {
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+            }
+        } catch (Throwable $e) {
+            self::logStoreFailure($diskName, $file, $path, $e);
+
+            throw new RuntimeException("No se pudo guardar el archivo en el disco [{$diskName}]: {$e->getMessage()}", 0, $e);
+        }
+
+        // No usar $file->store(): con Livewire sobre S3, hashName() llama a
+        // hash_file() sobre una clave remota y Laravel lo convierte en ErrorException.
+        if ($stored === false || ! self::disk()->exists($path)) {
+            self::logStoreFailure($diskName, $file, $path);
+
+            throw new RuntimeException("No se pudo guardar el archivo en el disco [{$diskName}].");
+        }
+
+        return $path;
     }
 
     public static function url(?string $path): ?string
@@ -109,6 +146,47 @@ final class MediaStorage
             self::disk()->delete($path);
         } catch (Throwable) {
             // La eliminación del registro no debe fallar por un borrado de archivo.
+        }
+    }
+
+    /**
+     * @return resource
+     */
+    private static function stream(UploadedFile $file)
+    {
+        $stream = method_exists($file, 'readStream')
+            ? $file->readStream()
+            : @fopen((string) $file->getRealPath(), 'rb');
+
+        if (! is_resource($stream)) {
+            throw new RuntimeException('No se pudo leer el archivo cargado.');
+        }
+
+        return $stream;
+    }
+
+    private static function extension(UploadedFile $file): string
+    {
+        $extension = strtolower((string) $file->getClientOriginalExtension());
+
+        if ($extension === '') {
+            $extension = strtolower((string) $file->guessExtension());
+        }
+
+        return $extension !== '' ? $extension : 'bin';
+    }
+
+    private static function logStoreFailure(string $disk, UploadedFile $file, string $path, ?Throwable $exception = null): void
+    {
+        try {
+            Log::error('No se pudo guardar el archivo de medios.', [
+                'disk' => $disk,
+                'path' => $path,
+                'size' => rescue(fn () => $file->getSize(), null, false),
+                'exception' => $exception,
+            ]);
+        } catch (Throwable) {
+            // El logging nunca debe enmascarar el error original.
         }
     }
 
