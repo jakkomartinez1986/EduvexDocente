@@ -8,6 +8,7 @@ use App\Models\Setting\YearSettings\ScolarYear;
 use App\Services\AcademicYearService;
 use App\Support\ImportStorage;
 use Flux\Flux;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -69,14 +70,21 @@ new #[Title('Importar Calendario')] class extends Component {
             $this->storedPath = ImportStorage::store($this->file);
 
             $import = new CalendarDaysImport(previewOnly: true, yearId: $this->yearId);
-            Excel::import($import, $this->storedPath, ImportStorage::diskName());
+            ImportStorage::withLocalCopy($this->storedPath, fn (string $localPath) => Excel::import($import, $localPath));
 
             $this->previewData = $import->getRows();
             $this->totalRows = $import->getTotalRows();
             $this->validRows = $import->getValidRows();
             $this->errorRows = $import->getErrorRows();
             $this->showPreview = true;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Fallo al procesar la importación de calendario.', [
+                'disk' => ImportStorage::diskName(),
+                'year_id' => $this->yearId,
+                'stored_path' => $this->storedPath,
+                'exception' => $e,
+            ]);
+
             $this->errorMessage = 'Error al procesar el archivo: ' . $e->getMessage();
         }
     }
@@ -88,7 +96,7 @@ new #[Title('Importar Calendario')] class extends Component {
 
         try {
             $import = new CalendarDaysImport(previewOnly: false, yearId: $this->yearId);
-            Excel::import($import, $this->storedPath, ImportStorage::diskName());
+            ImportStorage::withLocalCopy($this->storedPath, fn (string $localPath) => Excel::import($import, $localPath));
 
             ImportStorage::delete($this->storedPath);
 
@@ -97,7 +105,14 @@ new #[Title('Importar Calendario')] class extends Component {
                 text: "Importacion completada. Registros procesados: {$this->totalRows}, validos: {$this->validRows}, con errores: {$this->errorRows}."
             );
             $this->redirect(route('admin.settings.calendar-scolars.index'), navigate: true);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Fallo al confirmar la importación de calendario.', [
+                'disk' => ImportStorage::diskName(),
+                'year_id' => $this->yearId,
+                'stored_path' => $this->storedPath,
+                'exception' => $e,
+            ]);
+
             $this->importing = false;
             $this->errorMessage = 'Error al importar: ' . $e->getMessage();
         }

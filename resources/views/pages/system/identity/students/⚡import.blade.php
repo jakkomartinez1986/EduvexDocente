@@ -8,6 +8,7 @@ use App\Models\Setting\EducationalSettings\Nivel;
 use App\Models\Setting\EducationalSettings\Shift;
 use App\Support\ImportStorage;
 use Flux\Flux;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -139,14 +140,21 @@ new #[Title('Importar Estudiantes')] class extends Component {
             $this->storedPath = ImportStorage::store($this->file);
 
             $import = new StudentsImport(previewOnly: true, gradeId: $this->gradeId);
-            Excel::import($import, $this->storedPath, ImportStorage::diskName());
+            ImportStorage::withLocalCopy($this->storedPath, fn (string $localPath) => Excel::import($import, $localPath));
 
             $this->previewData = $import->getRows();
             $this->totalRows = $import->getTotalRows();
             $this->validRows = $import->getValidRows();
             $this->errorRows = $import->getErrorRows();
             $this->showPreview = true;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Fallo al procesar la importación de estudiantes.', [
+                'disk' => ImportStorage::diskName(),
+                'grade_id' => $this->gradeId,
+                'stored_path' => $this->storedPath,
+                'exception' => $e,
+            ]);
+
             $this->errorMessage = 'Error al procesar el archivo: ' . $e->getMessage();
         }
     }
@@ -158,7 +166,7 @@ new #[Title('Importar Estudiantes')] class extends Component {
 
         try {
             $import = new StudentsImport(previewOnly: false, gradeId: $this->gradeId);
-            Excel::import($import, $this->storedPath, ImportStorage::diskName());
+            ImportStorage::withLocalCopy($this->storedPath, fn (string $localPath) => Excel::import($import, $localPath));
 
             ImportStorage::delete($this->storedPath);
 
@@ -167,7 +175,14 @@ new #[Title('Importar Estudiantes')] class extends Component {
                 text: "Importacion completada. Registros procesados: {$this->totalRows}, validos: {$this->validRows}, con errores: {$this->errorRows}."
             );
             $this->redirect(route('system.identity.students.index'), navigate: true);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Fallo al confirmar la importación de estudiantes.', [
+                'disk' => ImportStorage::diskName(),
+                'grade_id' => $this->gradeId,
+                'stored_path' => $this->storedPath,
+                'exception' => $e,
+            ]);
+
             $this->importing = false;
             $this->errorMessage = 'Error al importar: ' . $e->getMessage();
         }
