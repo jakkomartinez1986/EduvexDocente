@@ -51,7 +51,7 @@ new #[Title('Justificar Inasistencias')] class extends Component {
         $path = $attendance->justification_file_path;
 
         if ($this->files[$attendanceId]) {
-            $path = $this->files[$attendanceId]->store('justifications', MediaStorage::diskName());
+            $path = MediaStorage::store($this->files[$attendanceId], 'justifications');
         }
 
         $attendance->update([
@@ -91,7 +91,7 @@ new #[Title('Justificar Inasistencias')] class extends Component {
             $path = $attendance->justification_file_path;
 
             if ($this->files[$attendanceId]) {
-                $path = $this->files[$attendanceId]->store('justifications', MediaStorage::diskName());
+                $path = MediaStorage::store($this->files[$attendanceId], 'justifications');
             }
 
             $attendance->update([
