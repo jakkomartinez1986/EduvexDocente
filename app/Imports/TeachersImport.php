@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Imports\Concerns\GeneratesSequentialCodes;
 use App\Imports\Concerns\TracksDnisInFile;
 use App\Models\Identity\Users\Teacher;
 use App\Models\User;
@@ -17,7 +18,7 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 class TeachersImport implements ToCollection, WithHeadingRow
 {
-    use TracksDnisInFile;
+    use GeneratesSequentialCodes, TracksDnisInFile;
 
     protected bool $previewOnly;
 
@@ -34,8 +35,6 @@ class TeachersImport implements ToCollection, WithHeadingRow
     public function __construct(bool $previewOnly = false)
     {
         $this->previewOnly = $previewOnly;
-        $lastTeacher = Teacher::orderBy('id', 'desc')->first();
-        $this->currentCodeNumber = $lastTeacher ? $lastTeacher->id : 0;
     }
 
     private function parseDate(?string $value): ?string
@@ -135,8 +134,13 @@ class TeachersImport implements ToCollection, WithHeadingRow
             $this->rows[] = $rowData;
 
             if (! $this->previewOnly && empty($rowData['errors'])) {
-                $this->currentCodeNumber++;
-                $teacherCode = 'DOC-'.str_pad($this->currentCodeNumber, 4, '0', STR_PAD_LEFT);
+                $teacherCode = $this->nextSequentialCode(
+                    Teacher::class,
+                    'teacher_code',
+                    'DOC-',
+                    4,
+                    $this->currentCodeNumber,
+                );
 
                 if ($existingUser) {
                     $existingUser->update([
