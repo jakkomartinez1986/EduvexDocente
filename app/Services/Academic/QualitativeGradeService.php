@@ -275,25 +275,44 @@ final class QualitativeGradeService
             return null;
         }
 
-        if ($type === 'reading_promotion') {
-            return $this->calculateReadingAverage($studentId, $indicators, $grades);
+        $values = [];
+        foreach ($indicators as $ind) {
+            $key = $studentId.'_'.$ind['id'];
+            $values[] = $grades[$key] ?? null;
         }
 
-        return $this->calculateSfoNAverage($studentId, $indicators, $grades);
+        return $this->calculateAverageFromValues($type, $values);
     }
 
     /**
-     * @param  array<int, array{id: int}>  $indicators
-     * @param  array<string, mixed>  $grades
+     * Calcula la letra a partir de los valores ya alineados a los indicadores
+     * (null = sin calificar). Los indicadores vacíos cuentan como cero, igual
+     * que en el libro de calificaciones: dividir por el total de indicadores.
+     *
+     * @param  array<int, mixed>  $values
      */
-    private function calculateReadingAverage(int $studentId, array $indicators, array $grades): ?string
+    public function calculateAverageFromValues(string $type, array $values): ?string
+    {
+        if (empty($values)) {
+            return null;
+        }
+
+        if ($type === 'reading_promotion') {
+            return $this->calculateReadingAverage($values);
+        }
+
+        return $this->calculateSfoNAverage($values);
+    }
+
+    /**
+     * @param  array<int, mixed>  $values
+     */
+    public function readingAverage(array $values): ?int
     {
         $sum = 0;
         $count = 0;
 
-        foreach ($indicators as $ind) {
-            $key = $studentId.'_'.$ind['id'];
-            $val = $grades[$key] ?? null;
+        foreach ($values as $val) {
             if ($val !== null && $val !== '' && is_numeric($val)) {
                 $sum += (int) $val;
                 $count++;
@@ -304,7 +323,19 @@ final class QualitativeGradeService
             return null;
         }
 
-        $avg = ceil($sum / count($indicators));
+        return (int) min(10, ceil($sum / count($values)));
+    }
+
+    /**
+     * @param  array<int, mixed>  $values
+     */
+    private function calculateReadingAverage(array $values): ?string
+    {
+        $avg = $this->readingAverage($values);
+
+        if ($avg === null) {
+            return null;
+        }
 
         foreach (self::READING_LETTER_TABLE as $range) {
             if ($avg >= $range['min'] && $avg <= $range['max']) {
@@ -316,17 +347,14 @@ final class QualitativeGradeService
     }
 
     /**
-     * @param  array<int, array{id: int}>  $indicators
-     * @param  array<string, mixed>  $grades
+     * @param  array<int, mixed>  $values
      */
-    private function calculateSfoNAverage(int $studentId, array $indicators, array $grades): ?string
+    private function calculateSfoNAverage(array $values): ?string
     {
         $sum = 0;
         $hasValue = false;
 
-        foreach ($indicators as $ind) {
-            $key = $studentId.'_'.$ind['id'];
-            $val = $grades[$key] ?? null;
+        foreach ($values as $val) {
             if ($val && isset(self::QUAL_VALUE_MAP[$val])) {
                 $sum += self::QUAL_VALUE_MAP[$val];
                 $hasValue = true;
@@ -337,8 +365,13 @@ final class QualitativeGradeService
             return null;
         }
 
+        // Normaliza la suma a una escala equivalente de 9 indicadores: la tabla
+        // QUAL_LETTER_TABLE (A+ = 35-36) solo es alcanzable con 9 indicadores.
+        // OVP solo tiene 5 por eje, así que sin normalizar todos "S" daba C+.
+        $normalized = (int) round($sum / count($values) * 9);
+
         foreach (self::QUAL_LETTER_TABLE as $range) {
-            if ($sum >= $range['min'] && $sum <= $range['max']) {
+            if ($normalized >= $range['min'] && $normalized <= $range['max']) {
                 return $range['letter'];
             }
         }
