@@ -70,22 +70,6 @@ new #[Title('Libro de Calificaciones')] class extends Component {
     /** @var array<int, \App\Models\Setting\YearSettings\AcademicPeriod|null> Caché de períodos para evitar N+1 en isGradingOpen/isSumativaAvailable */
     protected array $periodMap = [];
 
-    private const QUAL_VALUE_MAP = ['S' => 4, 'F' => 3, 'O' => 2, 'N' => 1];
-    private const QUAL_LETTER_TABLE = [
-        ['min' => 35, 'max' => 36, 'letter' => 'A+'], ['min' => 33, 'max' => 34, 'letter' => 'A-'],
-        ['min' => 30, 'max' => 32, 'letter' => 'B+'], ['min' => 27, 'max' => 29, 'letter' => 'B-'],
-        ['min' => 20, 'max' => 26, 'letter' => 'C+'], ['min' => 18, 'max' => 19, 'letter' => 'C-'],
-        ['min' => 15, 'max' => 17, 'letter' => 'D+'], ['min' => 13, 'max' => 14, 'letter' => 'D-'],
-        ['min' => 11, 'max' => 12, 'letter' => 'E+'], ['min' => 0, 'max' => 10, 'letter' => 'E-'],
-    ];
-    private const READING_LETTER_TABLE = [
-        ['min' => 9.01, 'max' => 10, 'letter' => 'A+'], ['min' => 8.01, 'max' => 9, 'letter' => 'A-'],
-        ['min' => 7.01, 'max' => 8, 'letter' => 'B+'], ['min' => 6.01, 'max' => 7, 'letter' => 'B-'],
-        ['min' => 5.01, 'max' => 6, 'letter' => 'C+'], ['min' => 4.01, 'max' => 5, 'letter' => 'C-'],
-        ['min' => 3.01, 'max' => 4, 'letter' => 'D+'], ['min' => 2.01, 'max' => 3, 'letter' => 'D-'],
-        ['min' => 1.01, 'max' => 2, 'letter' => 'E+'], ['min' => 0, 'max' => 1, 'letter' => 'E-'],
-    ];
-
     public function mount(): void
     {
         $this->yearId = app(AcademicYearService::class)->getActiveYearId();
@@ -1157,78 +1141,12 @@ new #[Title('Libro de Calificaciones')] class extends Component {
 
     public function calculateQualitativeAverage(int $studentId): ?string
     {
-        if (empty($this->qualitativeIndicators)) {
-            return null;
-        }
-        $type = $this->qualitativeType;
-
-        if ($type === 'reading_promotion') {
-            $sum = 0;
-            $count = 0;
-            foreach ($this->qualitativeIndicators as $ind) {
-                $key = $studentId . '_' . $ind['id'];
-                $val = $this->qualitativeGrades[$key] ?? null;
-                if ($val !== null && $val !== '' && is_numeric($val)) {
-                    $sum += (int) $val;
-                    $count++;
-                }
-            }
-            if ($count === 0) {
-                return null;
-            }
-            $avg = ceil($sum / count($this->qualitativeIndicators));
-            foreach (self::READING_LETTER_TABLE as $range) {
-                if ($avg >= $range['min'] && $avg <= $range['max']) {
-                    return $range['letter'];
-                }
-            }
-            return null;
-        }
-
-        $sum = 0;
-        $hasValue = false;
-        foreach ($this->qualitativeIndicators as $ind) {
-            $key = $studentId . '_' . $ind['id'];
-            $val = $this->qualitativeGrades[$key] ?? null;
-            if ($val && isset(self::QUAL_VALUE_MAP[$val])) {
-                $sum += self::QUAL_VALUE_MAP[$val];
-                $hasValue = true;
-            }
-        }
-        if (!$hasValue) {
-            return null;
-        }
-        foreach (self::QUAL_LETTER_TABLE as $range) {
-            if ($sum >= $range['min'] && $sum <= $range['max']) {
-                return $range['letter'];
-            }
-        }
-        return null;
-    }
-
-    public function calculateQualitativeAverageFromGrades(array $grades, array $indicators): ?string
-    {
-        $sum = 0;
-        $hasValue = false;
-        foreach ($indicators as $ind) {
-            $key = $ind['id'] ?? $ind;
-            foreach ($grades as $gKey => $gVal) {
-                if (str_ends_with($gKey, '_' . $key) && isset(self::QUAL_VALUE_MAP[$gVal])) {
-                    $sum += self::QUAL_VALUE_MAP[$gVal];
-                    $hasValue = true;
-                    break;
-                }
-            }
-        }
-        if (!$hasValue) {
-            return null;
-        }
-        foreach (self::QUAL_LETTER_TABLE as $range) {
-            if ($sum >= $range['min'] && $sum <= $range['max']) {
-                return $range['letter'];
-            }
-        }
-        return null;
+        return app(\App\Services\Academic\QualitativeGradeService::class)->calculateAverage(
+            $studentId,
+            $this->qualitativeType,
+            $this->qualitativeIndicators,
+            $this->qualitativeGrades,
+        );
     }
 }; ?>
 
