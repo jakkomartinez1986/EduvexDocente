@@ -28,6 +28,7 @@ use App\Services\Academic\QualitativeGradeService;
 use App\Services\AcademicYearService;
 use App\Services\SchoolConfigService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -835,15 +836,14 @@ class GradebookPdfService
             $subjectId = $entry['subjectId'];
             $qualType = $entry['type'];
 
-            $data = [
-                'name' => $entry['subjectName'],
-                'blocks' => collect(),
-                'qualType' => $qualType,
-            ];
+            /** @var Collection<int, mixed> $indicators */
+            $indicators = collect();
+            /** @var Collection<int, mixed> $grades */
+            $grades = collect();
 
             if ($qualType === 'career_guidance') {
-                $data['indicators'] = $careerIndicators;
-                $data['grades'] = CareerGuidance::where('subject_id', $subjectId)
+                $indicators = $careerIndicators;
+                $grades = CareerGuidance::where('subject_id', $subjectId)
                     ->where('grade_id', $gradeId)
                     ->where('trimester_id', $period->id)
                     ->where('year_id', $yearId)
@@ -851,8 +851,8 @@ class GradebookPdfService
                     ->get()
                     ->keyBy('indicator_id');
             } elseif ($qualType === 'classroom_support') {
-                $data['indicators'] = $classroomIndicators;
-                $data['grades'] = IntegralClassroomSupport::where('subject_id', $subjectId)
+                $indicators = $classroomIndicators;
+                $grades = IntegralClassroomSupport::where('subject_id', $subjectId)
                     ->where('grade_id', $gradeId)
                     ->where('trimester_id', $period->id)
                     ->where('year_id', $yearId)
@@ -860,8 +860,8 @@ class GradebookPdfService
                     ->get()
                     ->keyBy('skill_id');
             } elseif ($qualType === 'reading_promotion') {
-                $data['indicators'] = $readingIndicators;
-                $data['grades'] = ReadingPromotion::where('subject_id', $subjectId)
+                $indicators = $readingIndicators;
+                $grades = ReadingPromotion::where('subject_id', $subjectId)
                     ->where('grade_id', $gradeId)
                     ->where('trimester_id', $period->id)
                     ->where('year_id', $yearId)
@@ -871,16 +871,21 @@ class GradebookPdfService
             }
 
             $values = [];
-            foreach ($data['indicators'] as $indicator) {
-                $values[] = $data['grades']->get($indicator->id)?->value;
+            foreach ($indicators as $indicator) {
+                $values[] = $grades->get($indicator->id)?->value;
             }
 
-            $data['averageLetter'] = $qualitative->calculateAverageFromValues($qualType, $values);
-            $data['averageNumeric'] = $qualType === 'reading_promotion'
-                ? $qualitative->readingAverage($values)
-                : null;
-
-            $subjectsData[] = $data;
+            $subjectsData[] = [
+                'name' => $entry['subjectName'],
+                'blocks' => collect(),
+                'qualType' => $qualType,
+                'indicators' => $indicators,
+                'grades' => $grades,
+                'averageLetter' => $qualitative->calculateAverageFromValues($qualType, $values),
+                'averageNumeric' => $qualType === 'reading_promotion'
+                    ? $qualitative->readingAverage($values)
+                    : null,
+            ];
         }
 
         foreach ($numericSubjectIds as $subjectId) {
