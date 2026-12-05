@@ -4,6 +4,7 @@ namespace App\Imports\Concerns;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 trait GeneratesSequentialCodes
 {
@@ -26,7 +27,7 @@ trait GeneratesSequentialCodes
         $query = $modelClass::query();
 
         if (in_array(SoftDeletes::class, class_uses_recursive($modelClass), true)) {
-            $query->withTrashed();
+            $query->withoutGlobalScope(SoftDeletingScope::class);
         }
 
         $lastCode = (clone $query)
