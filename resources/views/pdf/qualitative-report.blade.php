@@ -99,62 +99,7 @@
         $isReading = ($qualType ?? '') === 'reading_promotion';
         $hasEjeGrouping = in_array($qualType ?? '', ['career_guidance', 'classroom_support']);
 
-        $valueMap = ['S' => 4, 'F' => 3, 'O' => 2, 'N' => 1];
-        $sfnLetterTable = [
-            ['min' => 35, 'max' => 36, 'letter' => 'A+'],
-            ['min' => 33, 'max' => 34, 'letter' => 'A-'],
-            ['min' => 30, 'max' => 32, 'letter' => 'B+'],
-            ['min' => 27, 'max' => 29, 'letter' => 'B-'],
-            ['min' => 20, 'max' => 26, 'letter' => 'C+'],
-            ['min' => 18, 'max' => 19, 'letter' => 'C-'],
-            ['min' => 15, 'max' => 17, 'letter' => 'D+'],
-            ['min' => 13, 'max' => 14, 'letter' => 'D-'],
-            ['min' => 11, 'max' => 12, 'letter' => 'E+'],
-            ['min' => 0,  'max' => 10, 'letter' => 'E-'],
-        ];
-        $readingLetterTable = [
-            ['min' => 9.01, 'max' => 10, 'letter' => 'A+'],
-            ['min' => 8.01, 'max' => 9,   'letter' => 'A-'],
-            ['min' => 7.01, 'max' => 8,   'letter' => 'B+'],
-            ['min' => 6.01, 'max' => 7,   'letter' => 'B-'],
-            ['min' => 5.01, 'max' => 6,   'letter' => 'C+'],
-            ['min' => 4.01, 'max' => 5,   'letter' => 'C-'],
-            ['min' => 3.01, 'max' => 4,   'letter' => 'D+'],
-            ['min' => 2.01, 'max' => 3,   'letter' => 'D-'],
-            ['min' => 1.01, 'max' => 2,   'letter' => 'E+'],
-            ['min' => 0,    'max' => 1,   'letter' => 'E-'],
-        ];
-
         $groupedIndicators = $hasEjeGrouping ? collect($indicators)->groupBy(fn ($i) => $i['eje'] ?? 'General') : null;
-
-        function calcSFNOAvg($studentId, $grades, $indicators, $valueMap, $letterTable) {
-            $sum = 0; $hasValue = false;
-            foreach ($indicators as $ind) {
-                $id = $ind['id'] ?? $ind;
-                $val = $grades[$studentId . '_' . $id] ?? null;
-                if ($val && isset($valueMap[$val])) { $sum += $valueMap[$val]; $hasValue = true; }
-            }
-            if (!$hasValue) return null;
-            foreach ($letterTable as $r) {
-                if ($sum >= $r['min'] && $sum <= $r['max']) return $r['letter'];
-            }
-            return null;
-        }
-
-        function calcReadingAvg($studentId, $grades, $indicators, $letterTable) {
-            $sum = 0; $count = 0; $total = count($indicators);
-            foreach ($indicators as $ind) {
-                $id = $ind['id'] ?? $ind;
-                $val = $grades[$studentId . '_' . $id] ?? null;
-                if ($val !== null && $val !== '' && is_numeric($val)) { $sum += (int) $val; $count++; }
-            }
-            if ($count === 0) return null;
-            $avg = ceil($sum / $total);
-            foreach ($letterTable as $r) {
-                if ($avg >= $r['min'] && $avg <= $r['max']) return $r['letter'];
-            }
-            return null;
-        }
     @endphp
 
     <table class="matrix-table">
@@ -186,7 +131,7 @@
         </thead>
         <tbody>
             @forelse($students as $student)
-                @php $avg = $isReading ? calcReadingAvg($student->id, $grades, $indicators, $readingLetterTable) : calcSFNOAvg($student->id, $grades, $indicators, $valueMap, $sfnLetterTable); @endphp
+                @php $avg = $averages[$student->id] ?? null; @endphp
                 <tr>
                     <td class="student-col">
                         {{ $student->user?->full_name ?? trim(($student->user?->lastname ?? '') . ' ' . ($student->user?->name ?? '')) }}

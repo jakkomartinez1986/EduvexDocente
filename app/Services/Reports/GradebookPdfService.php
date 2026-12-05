@@ -24,9 +24,11 @@ use App\Models\TeacherManagement\Attendances\Attendance;
 use App\Models\User;
 use App\Services\Academic\GradebookReportComputer;
 use App\Services\Academic\PdfReportCache;
+use App\Services\Academic\QualitativeGradeService;
 use App\Services\AcademicYearService;
 use App\Services\SchoolConfigService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -377,10 +379,26 @@ class GradebookPdfService
             abort(404, __('Esta asignatura no es cualitativa.'));
         }
 
+        $qualitative = app(QualitativeGradeService::class);
+        $averages = [];
+        foreach ($data['students'] as $student) {
+            $averages[$student->id] = $qualitative->calculateAverage(
+                (int) $student->id,
+                $qualType,
+                $indicators,
+                $grades,
+            );
+        }
+
         $filename = $this->filename(self::QUALITATIVE, $ctx);
 
         return [
-            'binary' => $this->renderPdf('pdf.qualitative-report', $data + ['indicators' => $indicators, 'grades' => $grades, 'qualType' => $qualType], 'a4', 'portrait'),
+            'binary' => $this->renderPdf('pdf.qualitative-report', $data + [
+                'indicators' => $indicators,
+                'grades' => $grades,
+                'qualType' => $qualType,
+                'averages' => $averages,
+            ], 'a4', 'portrait'),
             'filename' => $filename,
         ];
     }
@@ -780,7 +798,11 @@ class GradebookPdfService
 
         $subjectsById = Subject::whereIn('id', $subjectIds->all())->get()->keyBy('id');
 
-        $careerIndicators = CareerGuidanceIndicator::where(fn ($q) => $q->where('grade_id', $gradeId)->orWhereNull('grade_id'))->orderBy('order')->get();
+        $eje = $this->getEjeForGrade($gradeId);
+        $careerIndicators = CareerGuidanceIndicator::where(fn ($q) => $q->where('grade_id', $gradeId)->orWhereNull('grade_id'))
+            ->when($eje, fn ($q) => $q->where('eje', $eje))
+            ->orderBy('order')
+            ->get();
         $classroomIndicators = IntegralClassroomSupportIndicator::orderBy('order')->get();
         $readingIndicators = ReadingPromotionIndicator::orderBy('order')->get();
 
@@ -793,16 +815,7 @@ class GradebookPdfService
                 continue;
             }
 
-            $nameLower = strtolower($subject->subject_name);
-            $qualType = null;
-
-            if (str_contains($nameLower, 'orientacion vocacional') || str_contains($nameLower, 'ovp')) {
-                $qualType = 'career_guidance';
-            } elseif (str_contains($nameLower, 'acompañamiento integral') || str_contains($nameLower, 'aiac') || str_contains($nameLower, 'civica')) {
-                $qualType = 'classroom_support';
-            } elseif (str_contains($nameLower, 'animacion a la lectura') || str_contains($nameLower, 'animación a la lectura')) {
-                $qualType = 'reading_promotion';
-            }
+            $qualType = $this->qualitativeTypeForSubjectName($subject->subject_name);
 
             if ($qualType) {
                 $qualSubjectEntries[] = ['type' => $qualType, 'subjectId' => $subjectId, 'subjectName' => $subject->subject_name];
@@ -817,20 +830,20 @@ class GradebookPdfService
             : null;
 
         $subjectsData = [];
+        $qualitative = app(QualitativeGradeService::class);
 
         foreach ($qualSubjectEntries as $entry) {
             $subjectId = $entry['subjectId'];
             $qualType = $entry['type'];
 
-            $data = [
-                'name' => $entry['subjectName'],
-                'blocks' => collect(),
-                'qualType' => $qualType,
-            ];
+            /** @var Collection<int, mixed> $indicators */
+            $indicators = collect();
+            /** @var Collection<int, mixed> $grades */
+            $grades = collect();
 
             if ($qualType === 'career_guidance') {
-                $data['indicators'] = $careerIndicators;
-                $data['grades'] = CareerGuidance::where('subject_id', $subjectId)
+                $indicators = $careerIndicators;
+                $grades = CareerGuidance::where('subject_id', $subjectId)
                     ->where('grade_id', $gradeId)
                     ->where('trimester_id', $period->id)
                     ->where('year_id', $yearId)
@@ -838,8 +851,8 @@ class GradebookPdfService
                     ->get()
                     ->keyBy('indicator_id');
             } elseif ($qualType === 'classroom_support') {
-                $data['indicators'] = $classroomIndicators;
-                $data['grades'] = IntegralClassroomSupport::where('subject_id', $subjectId)
+                $indicators = $classroomIndicators;
+                $grades = IntegralClassroomSupport::where('subject_id', $subjectId)
                     ->where('grade_id', $gradeId)
                     ->where('trimester_id', $period->id)
                     ->where('year_id', $yearId)
@@ -847,8 +860,8 @@ class GradebookPdfService
                     ->get()
                     ->keyBy('skill_id');
             } elseif ($qualType === 'reading_promotion') {
-                $data['indicators'] = $readingIndicators;
-                $data['grades'] = ReadingPromotion::where('subject_id', $subjectId)
+                $indicators = $readingIndicators;
+                $grades = ReadingPromotion::where('subject_id', $subjectId)
                     ->where('grade_id', $gradeId)
                     ->where('trimester_id', $period->id)
                     ->where('year_id', $yearId)
@@ -857,7 +870,22 @@ class GradebookPdfService
                     ->keyBy('indicator_id');
             }
 
-            $subjectsData[] = $data;
+            $values = [];
+            foreach ($indicators as $indicator) {
+                $values[] = $grades->get($indicator->id)?->value;
+            }
+
+            $subjectsData[] = [
+                'name' => $entry['subjectName'],
+                'blocks' => collect(),
+                'qualType' => $qualType,
+                'indicators' => $indicators,
+                'grades' => $grades,
+                'averageLetter' => $qualitative->calculateAverageFromValues($qualType, $values),
+                'averageNumeric' => $qualType === 'reading_promotion'
+                    ? $qualitative->readingAverage($values)
+                    : null,
+            ];
         }
 
         foreach ($numericSubjectIds as $subjectId) {
@@ -953,27 +981,27 @@ class GradebookPdfService
             if (! $subject) {
                 continue;
             }
-            $nameLower = strtolower($subject->subject_name);
-            $isQual = str_contains($nameLower, 'orientacion vocacional') || str_contains($nameLower, 'ovp')
-                || str_contains($nameLower, 'acompañamiento integral') || str_contains($nameLower, 'aiac') || str_contains($nameLower, 'civica')
-                || str_contains($nameLower, 'animacion a la lectura') || str_contains($nameLower, 'animación a la lectura');
-            if ($isQual) {
+            $qualType = $this->qualitativeTypeForSubjectName($subject->subject_name);
+            if ($qualType) {
                 $qualSubjectIds[] = $subjectId;
-                $subjects[] = ['id' => $subjectId, 'name' => $subject->subject_name, 'isQual' => true, 'qualType' => $nameLower];
+                $subjects[] = ['id' => $subjectId, 'name' => $subject->subject_name, 'isQual' => true, 'qualType' => $qualType];
             } else {
                 $numericSubjectIds[] = $subjectId;
                 $subjects[] = ['id' => $subjectId, 'name' => $subject->subject_name, 'isQual' => false];
             }
         }
 
-        $sfoValues = ['S' => 4, 'F' => 3, 'O' => 2, 'N' => 1];
-        $sfoLetters = ['S', 'F', 'O', 'N'];
-        $readingScores = [1 => 'E-', 2 => 'E+', 3 => 'D-', 4 => 'D+', 5 => 'C-', 6 => 'C+', 7 => 'B-', 8 => 'B+', 9 => 'A-', 10 => 'A+'];
-        $qualLetterMap = [
-            'A+' => [35, 36], 'A-' => [33, 34], 'B+' => [30, 32], 'B-' => [27, 29],
-            'C+' => [20, 26], 'C-' => [18, 19], 'D+' => [15, 17], 'D-' => [13, 14],
-            'E+' => [11, 12], 'E-' => [0, 10],
+        $qualitative = app(QualitativeGradeService::class);
+        $eje = $this->getEjeForGrade($gradeId);
+        $indicatorSets = [
+            'career_guidance' => CareerGuidanceIndicator::where(fn ($q) => $q->where('grade_id', $gradeId)->orWhereNull('grade_id'))
+                ->when($eje, fn ($q) => $q->where('eje', $eje))
+                ->orderBy('order')
+                ->get(),
+            'classroom_support' => IntegralClassroomSupportIndicator::orderBy('order')->get(),
+            'reading_promotion' => ReadingPromotionIndicator::orderBy('order')->get(),
         ];
+        $sfoLetters = ['S', 'F', 'O', 'N'];
 
         $gradingScheme = GradingScheme::where('year_id', $yearId)->where('status', 1)->first();
 
@@ -1032,38 +1060,33 @@ class GradebookPdfService
                         $obs = '';
                         $cellKey = $sId.'|'.$subj['id'].'|'.$period->id;
 
-                        if (str_contains($subj['qualType'], 'animacion') || str_contains($subj['qualType'], 'animación')) {
-                            $grades = $allReadingGrades->get($cellKey) ?? collect();
-                            if ($grades->count() > 0) {
-                                $totalVal = $grades->sum(fn ($g) => (int) $g->value);
-                                $numVal = min(10, (int) ceil($totalVal / $grades->count()));
-                                $letter = $readingScores[$numVal] ?? '—';
+                        $type = $subj['qualType'];
+                        $grades = match ($type) {
+                            'reading_promotion' => $allReadingGrades->get($cellKey) ?? collect(),
+                            'career_guidance' => $allCareerGuidance->get($cellKey) ?? collect(),
+                            default => $allClassroomSupport->get($cellKey) ?? collect(),
+                        };
+                        $gradeByIndicator = $grades->keyBy($type === 'classroom_support' ? 'skill_id' : 'indicator_id');
+
+                        $values = [];
+                        $counts = ['S' => 0, 'F' => 0, 'O' => 0, 'N' => 0];
+                        foreach ($indicatorSets[$type] as $indicator) {
+                            $value = $gradeByIndicator->get($indicator->id)?->value;
+                            $values[] = $value;
+                            if ($type !== 'reading_promotion' && $value && isset($counts[$value])) {
+                                $counts[$value]++;
                             }
-                        } else {
-                            $isCareer = str_contains($subj['qualType'], 'orientacion') || str_contains($subj['qualType'], 'ovp');
-                            $grades = ($isCareer ? $allCareerGuidance : $allClassroomSupport)->get($cellKey) ?? collect();
-                            if ($grades->count() > 0) {
-                                $counts = ['S' => 0, 'F' => 0, 'O' => 0, 'N' => 0];
-                                $sumScore = 0;
-                                foreach ($grades as $g) {
-                                    if ($g->value && isset($counts[$g->value])) {
-                                        $counts[$g->value]++;
-                                        $sumScore += $sfoValues[$g->value];
-                                    }
-                                }
-                                foreach ($qualLetterMap as $qLetter => $range) {
-                                    if ($sumScore >= $range[0] && $sumScore <= $range[1]) {
-                                        $letter = $qLetter;
+                        }
+
+                        $letter = $qualitative->calculateAverageFromValues($type, $values);
+
+                        if ($type !== 'reading_promotion') {
+                            $maxCount = max($counts);
+                            if ($maxCount > 0) {
+                                foreach ($sfoLetters as $l) {
+                                    if ($counts[$l] === $maxCount) {
+                                        $obs = $l;
                                         break;
-                                    }
-                                }
-                                $maxCount = max($counts);
-                                if ($maxCount > 0) {
-                                    foreach ($sfoLetters as $l) {
-                                        if ($counts[$l] === $maxCount) {
-                                            $obs = $l;
-                                            break;
-                                        }
                                     }
                                 }
                             }
@@ -1197,22 +1220,10 @@ class GradebookPdfService
         $numericSubjectIds = [];
 
         foreach ($subjectsById as $subjectId => $subject) {
-            $subjectNameLower = strtolower(Str::ascii($subject->subject_name));
+            $qualType = $this->qualitativeTypeForSubjectName($subject->subject_name);
 
-            if (str_contains($subjectNameLower, 'orientacion vocacional') || str_contains($subjectNameLower, 'ovp')) {
-                $qualSubjectsData[] = $this->buildQualitativeData('career_guidance', $subject, $gradeId, $studentId, $yearId, collect([$period]));
-
-                continue;
-            }
-
-            if (str_contains($subjectNameLower, 'acompanamiento integral') || str_contains($subjectNameLower, 'aiac') || str_contains($subjectNameLower, 'civica')) {
-                $qualSubjectsData[] = $this->buildQualitativeData('classroom_support', $subject, $gradeId, $studentId, $yearId, collect([$period]));
-
-                continue;
-            }
-
-            if (str_contains($subjectNameLower, 'animacion a la lectura')) {
-                $qualSubjectsData[] = $this->buildQualitativeData('reading_promotion', $subject, $gradeId, $studentId, $yearId, collect([$period]));
+            if ($qualType !== null) {
+                $qualSubjectsData[] = $this->buildQualitativeData($qualType, $subject, $gradeId, $studentId, $yearId, collect([$period]));
 
                 continue;
             }
@@ -1348,14 +1359,10 @@ class GradebookPdfService
                 continue;
             }
 
-            $subjectNameLower = strtolower(Str::ascii($subject->subject_name));
+            $qualType = $this->qualitativeTypeForSubjectName($subject->subject_name);
 
-            if (str_contains($subjectNameLower, 'orientacion vocacional') || str_contains($subjectNameLower, 'ovp')) {
-                $qualSubjectEntries[] = ['type' => 'career_guidance', 'subject' => $subject];
-            } elseif (str_contains($subjectNameLower, 'acompañamiento integral') || str_contains($subjectNameLower, 'aiac') || str_contains($subjectNameLower, 'civica')) {
-                $qualSubjectEntries[] = ['type' => 'classroom_support', 'subject' => $subject];
-            } elseif (str_contains($subjectNameLower, 'animacion a la lectura')) {
-                $qualSubjectEntries[] = ['type' => 'reading_promotion', 'subject' => $subject];
+            if ($qualType) {
+                $qualSubjectEntries[] = ['type' => $qualType, 'subject' => $subject];
             } else {
                 $numericSubjectIds[] = $subjectId;
             }
@@ -1655,26 +1662,19 @@ class GradebookPdfService
      */
     protected function buildQualitativeData(string $type, Subject $subject, int $gradeId, int $studentId, int $yearId, $periods): array
     {
+        $eje = $type === 'career_guidance' ? $this->getEjeForGrade($gradeId) : null;
+
         $indicators = match ($type) {
-            'career_guidance' => CareerGuidanceIndicator::where(fn ($q) => $q->where('grade_id', $gradeId)->orWhereNull('grade_id'))->orderBy('order')->get(),
+            'career_guidance' => CareerGuidanceIndicator::where(fn ($q) => $q->where('grade_id', $gradeId)->orWhereNull('grade_id'))
+                ->when($eje, fn ($q) => $q->where('eje', $eje))
+                ->orderBy('order')
+                ->get(),
             'classroom_support' => IntegralClassroomSupportIndicator::orderBy('order')->get(),
             default => ReadingPromotionIndicator::orderBy('order')->get(),
         };
 
         $sfoMap = ['S' => 4, 'F' => 3, 'O' => 2, 'N' => 1];
-        $qualLetterMap = [
-            ['min' => 35, 'max' => 36, 'letter' => 'A+'],
-            ['min' => 33, 'max' => 34, 'letter' => 'A-'],
-            ['min' => 30, 'max' => 32, 'letter' => 'B+'],
-            ['min' => 27, 'max' => 29, 'letter' => 'B-'],
-            ['min' => 20, 'max' => 26, 'letter' => 'C+'],
-            ['min' => 18, 'max' => 19, 'letter' => 'C-'],
-            ['min' => 15, 'max' => 17, 'letter' => 'D+'],
-            ['min' => 13, 'max' => 14, 'letter' => 'D-'],
-            ['min' => 11, 'max' => 12, 'letter' => 'E+'],
-            ['min' => 0, 'max' => 10, 'letter' => 'E-'],
-        ];
-        $readingScores = [1 => 'E-', 2 => 'E+', 3 => 'D-', 4 => 'D+', 5 => 'C-', 6 => 'C+', 7 => 'B-', 8 => 'B+', 9 => 'A-', 10 => 'A+'];
+        $qualitative = app(QualitativeGradeService::class);
 
         $periodGrades = [];
 
@@ -1706,48 +1706,34 @@ class GradebookPdfService
             }
 
             $totalScore = 0;
-            $count = 0;
             $freqs = ['S' => 0, 'F' => 0, 'O' => 0, 'N' => 0];
+            $values = [];
 
             foreach ($indicators as $indicator) {
-                $key = $type === 'classroom_support' ? $indicator->id : $indicator->id;
-                $gradeVal = $grades->get($key)?->value;
+                $gradeVal = $grades->get($indicator->id)?->value;
+                $values[] = $gradeVal;
 
                 if ($type === 'reading_promotion') {
                     if ($gradeVal !== null) {
                         $totalScore += (int) $gradeVal;
-                        $count++;
                     }
-                } else {
-                    if ($gradeVal && isset($sfoMap[$gradeVal])) {
-                        $totalScore += $sfoMap[$gradeVal];
-                        $freqs[$gradeVal]++;
-                        $count++;
-                    }
+                } elseif ($gradeVal && isset($sfoMap[$gradeVal])) {
+                    $totalScore += $sfoMap[$gradeVal];
+                    $freqs[$gradeVal]++;
                 }
             }
 
-            $letter = '—';
+            $letter = $qualitative->calculateAverageFromValues($type, $values) ?? '—';
             $obsKey = null;
-            if ($type === 'reading_promotion') {
-                if ($count > 0) {
-                    $avg = min(10, (int) ceil($totalScore / $count));
-                    $letter = $readingScores[$avg] ?? '—';
-                }
-            } else {
-                foreach ($qualLetterMap as $range) {
-                    if ($totalScore >= $range['min'] && $totalScore <= $range['max']) {
-                        $letter = $range['letter'];
-                        break;
-                    }
-                }
+
+            if ($type !== 'reading_promotion') {
                 arsort($freqs);
                 $obsKey = array_key_first(array_filter($freqs, fn ($v) => $v > 0));
             }
 
             $periodGrades[] = [
                 'letter' => $letter,
-                'obs' => $obsKey ?? null,
+                'obs' => $obsKey,
                 'score' => $totalScore,
             ];
         }
@@ -1757,6 +1743,18 @@ class GradebookPdfService
             'type' => $type,
             'periods' => $periodGrades,
         ];
+    }
+
+    protected function qualitativeTypeForSubjectName(string $name): ?string
+    {
+        $normalized = strtolower(Str::ascii($name));
+
+        return match (true) {
+            str_contains($normalized, 'orientacion vocacional') || str_contains($normalized, 'ovp') => 'career_guidance',
+            str_contains($normalized, 'acompanamiento integral') || str_contains($normalized, 'aiac') || str_contains($normalized, 'civica') => 'classroom_support',
+            str_contains($normalized, 'animacion a la lectura') => 'reading_promotion',
+            default => null,
+        };
     }
 
     protected function getEjeForGrade(?int $gradeId): ?string
