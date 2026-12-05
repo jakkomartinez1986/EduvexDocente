@@ -228,14 +228,8 @@
     @php
         $numericSubjects = [];
         $qualitativeSubjects = [];
-        $qualKeywords = ['orientacion vocacional', 'ovp', 'acompañamiento integral', 'aiac', 'civica', 'animacion a la lectura', 'animación a la lectura'];
         foreach ($subjectsData as $subjectInfo) {
-            $nameLower = strtolower($subjectInfo['name']);
-            $isQual = false;
-            foreach ($qualKeywords as $kw) {
-                if (str_contains($nameLower, $kw)) { $isQual = true; break; }
-            }
-            if ($isQual) {
+            if (! empty($subjectInfo['qualType'])) {
                 $qualitativeSubjects[] = $subjectInfo;
             } else {
                 $numericSubjects[] = $subjectInfo;
@@ -382,18 +376,7 @@
                             }
                         }
                         $avgScore = $counted > 0 ? $totalScore : null;
-                        $qualLetterMap = [
-                            'A+' => [35,36], 'A-' => [33,34], 'B+' => [30,32], 'B-' => [27,29],
-                            'C+' => [20,26], 'C-' => [18,19], 'D+' => [15,17], 'D-' => [13,14],
-                            'E+' => [11,12], 'E-' => [0,10],
-                        ];
-                        $avgLetter = '—';
-                        foreach ($qualLetterMap as $letter => $range) {
-                            if ($avgScore !== null && $avgScore >= $range[0] && $avgScore <= $range[1]) {
-                                $avgLetter = $letter;
-                                break;
-                            }
-                        }
+                        $avgLetter = $subjectInfo['averageLetter'] ?? '—';
                     @endphp
 
                     <table class="matrix-table">
@@ -435,23 +418,13 @@
                     </table>
 
                     <div style="font-size:6px;color:#666;margin-top:2px;">
-                        S=Siempre(4) · F=Frecuentemente(3) · O=Ocasionalmente(2) · N=Nunca(1) | Suma {{ $counted }} indicadores = {{ $avgScore ?? '—' }} → {{ $avgLetter }}
+                        S=Siempre(4) · F=Frecuentemente(3) · O=Ocasionalmente(2) · N=Nunca(1) | Promedio {{ $avgLetter }} · {{ $counted }} de {{ $indicators->count() }} indicadores calificados
                     </div>
 
                 @elseif($qualType === 'reading_promotion')
                     @php
-                        $readingScores = [1 => 'E-', 2 => 'E+', 3 => 'D-', 4 => 'D+', 5 => 'C-', 6 => 'C+', 7 => 'B-', 8 => 'B+', 9 => 'A-', 10 => 'A+'];
-                        $totalVal = 0;
-                        $cnt = 0;
-                        foreach ($indicators as $ind) {
-                            $g = $grades->get($ind->id);
-                            if ($g && $g->value !== null) {
-                                $totalVal += (int) $g->value;
-                                $cnt++;
-                            }
-                        }
-                        $readingAvg = $cnt > 0 ? min(10, (int) ceil($totalVal / $cnt)) : null;
-                        $readingLetter = $readingAvg !== null ? ($readingScores[$readingAvg] ?? '—') : '—';
+                        $readingAvg = $subjectInfo['averageNumeric'] ?? null;
+                        $readingLetter = $subjectInfo['averageLetter'] ?? '—';
                     @endphp
 
                     <table class="matrix-table">
@@ -483,7 +456,7 @@
                     </table>
 
                     <div style="font-size:6px;color:#666;margin-top:2px;">
-                        Calificacion numerica 1-10 → Promedio = {{ $readingAvg !== null ? 'ROUNDUP('.round($totalVal/$cnt,1).')' : '—' }} → {{ $readingLetter }}
+                        Calificacion numerica 1-10 → Promedio = {{ $readingAvg ?? '—' }} → {{ $readingLetter }}
                     </div>
                 @endif
             </div>
