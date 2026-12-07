@@ -86,7 +86,7 @@ new #[Title('Horario Docente')] class extends Component {
     public function updatedSelectedNivel(): void
     {
         $this->selectedGrade = null;
-        $this->filteredGrados = Grade::where('nivel_id', $this->selectedNivel)->get();
+        $this->filteredGrados = Grade::with('nivel.shift')->where('nivel_id', $this->selectedNivel)->get();
     }
 
     public function selectScheduleType(string $type): void
@@ -443,7 +443,7 @@ new #[Title('Horario Docente')] class extends Component {
                             <flux:select wire:model.live="selectedGrade" placeholder="{{ __('Seleccione grado...') }}">
                                 <flux:select.option value="">{{ __('Seleccione grado...') }}</flux:select.option>
                                 @foreach($filteredGrados as $grado)
-                                    <flux:select.option value="{{ $grado->id }}">{{ $grado->grade_name }} - {{ $grado->section ?? '' }}</flux:select.option>
+                                    <flux:select.option value="{{ $grado->id }}">{{ $grado->grade_name }} - {{ $grado->section ?? '' }} - {{ $grado->nivel?->shift?->shift_name ?? '' }}</flux:select.option>
                                 @endforeach
                             </flux:select>
                             @error('selectedGrade') <flux:description class="text-red-500">{{ $message }}</flux:description> @enderror

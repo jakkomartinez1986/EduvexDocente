@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Setting\EducationalSettings\Grade;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -231,6 +232,105 @@ test('las tres categorias renderizan sin errores incluida asistencia', function 
     $component->call('setCategory', 'asistencia')->assertSuccessful();
 
     expect($component->get('tab'))->toBe('asistencia_list');
+});
+
+test('el selector de grado muestra grado, seccion y jornada', function () {
+    $ctx = seedIncidentsSchoolContext();
+    $teacherUser = seedIncidentsTeacher();
+    $teacherId = DB::table('teachers')->where('user_id', $teacherUser->id)->value('id');
+    seedIncidentsSchedule($teacherUser->id, $teacherId, $ctx);
+
+    $grade = Grade::with('nivel.shift')->findOrFail($ctx['gradeId']);
+    $label = $grade->grade_name.' - '.$grade->section.' - '.$grade->nivel->shift->shift_name;
+
+    $this->actingAs($teacherUser);
+
+    Livewire::test(INCIDENTS_COMPONENT)->assertSee($label);
+});
+
+test('el selector de asignatura se filtra por el grado seleccionado', function () {
+    $ctx = seedIncidentsSchoolContext();
+    $teacherUser = seedIncidentsTeacher();
+    $teacherId = DB::table('teachers')->where('user_id', $teacherUser->id)->value('id');
+    seedIncidentsSchedule($teacherUser->id, $teacherId, $ctx);
+
+    $now = now();
+    $nivelId = DB::table('grades')->where('id', $ctx['gradeId'])->value('nivel_id');
+
+    $otherGradeId = DB::table('grades')->insertGetId([
+        'nivel_id' => $nivelId,
+        'grade_name' => '2° BT',
+        'section' => 'B',
+        'status' => 1,
+        'created_at' => $now,
+        'updated_at' => $now,
+    ]);
+
+    $otherSubjectId = DB::table('subjects')->insertGetId([
+        'area_id' => DB::table('subjects')->where('id', $ctx['subjectId'])->value('area_id'),
+        'subject_name' => 'Matemáticas',
+        'created_at' => $now,
+        'updated_at' => $now,
+    ]);
+
+    DB::table('class_schedules')->insert([
+        'year_id' => $ctx['yearId'],
+        'teacher_id' => $teacherId,
+        'subject_id' => $otherSubjectId,
+        'grade_id' => $otherGradeId,
+        'schedule_type' => 'clase',
+        'day' => 'Martes',
+        'start_time' => '09:00',
+        'end_time' => '10:00',
+        'is_active' => true,
+        'created_at' => $now,
+        'updated_at' => $now,
+    ]);
+
+    $this->actingAs($teacherUser);
+
+    Livewire::test(INCIDENTS_COMPONENT)
+        ->assertSee('Programación')
+        ->assertSee('Matemáticas')
+        ->set('filterGradeId', $ctx['gradeId'])
+        ->assertSee('Programación')
+        ->assertDontSee('Matemáticas')
+        ->assertSet('filterSubjectId', null);
+});
+
+test('los estudiantes no se duplican cuando una asignatura tiene varios bloques horarios', function () {
+    $ctx = seedIncidentsSchoolContext();
+    $teacherUser = seedIncidentsTeacher();
+    $teacherId = DB::table('teachers')->where('user_id', $teacherUser->id)->value('id');
+    seedIncidentsSchedule($teacherUser->id, $teacherId, $ctx);
+
+    DB::table('class_schedules')->insert([
+        'year_id' => $ctx['yearId'],
+        'teacher_id' => $teacherId,
+        'subject_id' => $ctx['subjectId'],
+        'grade_id' => $ctx['gradeId'],
+        'schedule_type' => 'clase',
+        'day' => 'Miércoles',
+        'start_time' => '08:00',
+        'end_time' => '09:00',
+        'is_active' => true,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $studentId = seedIncidentsStudent('EST-DUP-001');
+    enrollIncidentsStudent($studentId, $ctx);
+    seedPendingHomework($studentId, $teacherId, $ctx);
+
+    $this->actingAs($teacherUser);
+
+    $results = Livewire::test(INCIDENTS_COMPONENT)
+        ->set('filterGradeId', $ctx['gradeId'])
+        ->call('buscar')
+        ->instance()
+        ->getDetectStudentsProperty();
+
+    expect($results)->toHaveCount(1);
 });
 
 test('los datos no se cargan hasta presionar Buscar y las consultas se mantienen acotadas', function () {

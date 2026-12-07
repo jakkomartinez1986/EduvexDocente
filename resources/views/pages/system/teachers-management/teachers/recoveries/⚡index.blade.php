@@ -901,7 +901,7 @@ new #[Title('Recuperaciones')] class extends Component {
                 <flux:label>{{ __('Curso') }}</flux:label>
                 <flux:select wire:model.live="selectedGradeId" wire:key="grade-select">
                     @foreach($grades as $grade)
-                        <option value="{{ $grade['id'] }}" @selected((int) $selectedGradeId === (int) $grade['id'])>{{ $grade['grade_name'] }} {{ $grade['section'] ?? '' }}</option>
+                        <option value="{{ $grade['id'] }}" @selected((int) $selectedGradeId === (int) $grade['id'])>{{ $grade['grade_name'] }} - {{ $grade['section'] ?? '' }} - {{ $grade['nivel']['shift']['shift_name'] ?? '' }}</option>
                     @endforeach
                 </flux:select>
             </div>

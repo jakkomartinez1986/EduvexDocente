@@ -63,6 +63,14 @@ it('importa estudiantes desde la previsualizacion y la confirmacion', function (
             ->count())->toBe(2);
 });
 
+it('muestra grado, seccion y jornada en el selector de grado', function (): void {
+    $grade = $this->grade->fresh(['nivel.shift']);
+    $label = $grade->grade_name.' - '.$grade->section.' - '.$grade->nivel->shift->shift_name;
+
+    Livewire::test('pages::system.identity.students.import', ['gradeId' => $grade->id])
+        ->assertSee($label);
+});
+
 it('muestra el error de confirmacion en la vista previa', function (): void {
     Livewire::test('pages::system.identity.students.import', ['gradeId' => $this->grade->id])
         ->set('showPreview', true)
