@@ -63,6 +63,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
     public array $qualitativeIndicators = [];
     public array $qualitativeGrades = [];
     public string $qualitativeType = '';
+    public array $savedGradeKeys = [];
 
     public array $trimesterAggregates = [];
     protected bool $trimesterAggregatesLoaded = false;
@@ -111,11 +112,20 @@ new #[Title('Libro de Calificaciones')] class extends Component {
         }
         if ($this->selectedSubjectId && $this->selectedGradeId) {
             $this->loadData();
+        } else {
+            $this->assessmentBlocks = collect();
+            $this->exams = [];
+            $this->projects = [];
+            $this->supletorios = [];
+            $this->qualitativeGrades = [];
+            $this->qualitativeIndicators = [];
+            $this->savedGradeKeys = [];
         }
     }
 
     public function updatedSelectedSubjectId(): void
     {
+        $this->selectedSubjectId = $this->selectedSubjectId ? (int) $this->selectedSubjectId : null;
         $this->selectedGradeId = null;
         $this->showBlockModal = false;
         $this->showActivityModal = false;
@@ -123,7 +133,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
         $this->activeTab = '';
         $this->loadGrades();
         if (count($this->grades) === 1) {
-            $this->selectedGradeId = $this->grades[0]['id'];
+            $this->selectedGradeId = (int) $this->grades[0]['id'];
         }
         $this->loadData();
     }
@@ -140,6 +150,12 @@ new #[Title('Libro de Calificaciones')] class extends Component {
 
     public function updatedSelectedGradeId(): void
     {
+        $this->selectedGradeId = $this->selectedGradeId ? (int) $this->selectedGradeId : null;
+
+        if (! $this->selectedGradeId && count($this->grades) === 1) {
+            $this->selectedGradeId = (int) $this->grades[0]['id'];
+        }
+
         $this->showBlockModal = false;
         $this->showActivityModal = false;
         $this->activeBlockId = null;
@@ -149,6 +165,9 @@ new #[Title('Libro de Calificaciones')] class extends Component {
 
     public function updatedSelectedTrimesterId(): void
     {
+        $this->selectedTrimesterId = is_numeric($this->selectedTrimesterId)
+            ? (int) $this->selectedTrimesterId
+            : $this->selectedTrimesterId;
         $this->activeBlockId = $this->selectedTrimesterId == self::SUPLETORIO_MODE ? '_supletorios' : null;
         $this->activeTab = $this->selectedTrimesterId == self::SUPLETORIO_MODE ? 'supletorios' : '';
         $this->loadData();
@@ -157,6 +176,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
     public function loadData(): void
     {
         $this->trimesterAggregatesLoaded = false;
+        $this->savedGradeKeys = [];
 
         if ($this->isQualitativeSubject()) {
             $this->assessmentBlocks = collect();
@@ -698,56 +718,74 @@ new #[Title('Libro de Calificaciones')] class extends Component {
 
     public function saveGrade($activityId, $studentId, $value): void
     {
-        if (!$this->isGradingOpen()) {
+        if (! $this->isGradingOpen()) {
             Flux::toast(variant: 'danger', text: __('No se pueden guardar calificaciones. El período de calificación está cerrado.'));
             return;
         }
-        $grade = $value !== '' ? $value : null;
+
+        $grade = $value !== '' && $value !== null ? $value : null;
         if ($grade !== null) {
             $grade = min(max((float) $grade, 0), 10);
         }
+
+        $activity = Activity::with('assessmentBlock')->find($activityId);
+        $block = $activity?->assessmentBlock;
+        if (! $activity || ! $block) {
+            Flux::toast(variant: 'danger', text: __('No se pudo guardar la nota: actividad no encontrada.'));
+            return;
+        }
+
+        if ((int) $block->subject_id !== (int) $this->selectedSubjectId || (int) $block->grade_id !== (int) $this->selectedGradeId) {
+            Flux::toast(variant: 'danger', text: __('La nota no corresponde al grado/asignatura seleccionado. Recargue la página.'));
+            $this->loadAssessmentBlocks();
+            return;
+        }
+
         ActivityGrade::updateOrCreate(
-            ['activity_id' => $activityId, 'student_id' => $studentId],
+            ['activity_id' => $activity->id, 'student_id' => (int) $studentId],
             ['grade' => $grade, 'recorded_by' => auth()->id()]
         );
 
-        $activity = Activity::with('assessmentBlock')->find($activityId);
-        if ($activity && $activity->assessmentBlock) {
-            $block = $activity->assessmentBlock;
-            $pdfCache = app(PdfReportCache::class);
-            $pdfCache->invalidateForSubjectGrade((int) $block->subject_id, (int) $block->grade_id);
-            $pdfCache->invalidateForTeacher((int) $block->teacher_id);
-            $pdfCache->invalidateForStudent((int) $studentId);
-            $enrolledIds = \App\Models\Management\Enrollments\StudentEnrollment::active()
-                ->where('grade_id', $block->grade_id)
-                ->where('year_id', $block->year_id)->pluck('student_id')->toArray();
-            $allGrades = ActivityGrade::where('activity_id', $activityId)
-                ->whereIn('student_id', $enrolledIds)->get()->keyBy('student_id');
+        $pdfCache = app(PdfReportCache::class);
+        $pdfCache->invalidateForSubjectGrade((int) $block->subject_id, (int) $block->grade_id);
+        $pdfCache->invalidateForTeacher((int) $block->teacher_id);
+        $pdfCache->invalidateForStudent((int) $studentId);
 
-            foreach ($enrolledIds as $sid) {
-                $existing = $allGrades->get($sid);
-                if (!$existing || $existing->grade === null) {
-                    HomeworkPending::updateOrCreate(
-                        ['activity_id' => $activityId, 'student_id' => $sid],
-                        ['subject_id' => $block->subject_id, 'grade_id' => $block->grade_id,
-                         'teacher_id' => auth()->user()->teacher?->id, 'year_id' => $block->year_id,
-                         'trimester_id' => $block->trimester_id,
-                         'description' => 'Tarea no presentada: ' . $activity->name,
-                         'due_date' => $activity->date ?? now(), 'status' => 'not_submitted']
-                    );
-                } else {
-                    HomeworkPending::where('activity_id', $activityId)
-                        ->where('student_id', $sid)->where('status', 'not_submitted')
-                        ->whereNull('notified_at')->update(['status' => 'submitted']);
-                }
+        $enrolledIds = \App\Models\Management\Enrollments\StudentEnrollment::active()
+            ->where('grade_id', $block->grade_id)
+            ->where('year_id', $block->year_id)->pluck('student_id')->toArray();
+        $allGrades = ActivityGrade::where('activity_id', $activity->id)
+            ->whereIn('student_id', $enrolledIds)->get()->keyBy('student_id');
+
+        $isActivityPastDue = $activity->date !== null && $activity->date->lte(today());
+
+        foreach ($enrolledIds as $sid) {
+            $existing = $allGrades->get($sid);
+            $hasGrade = $existing !== null && $existing->grade !== null;
+
+            if ($hasGrade) {
+                HomeworkPending::where('activity_id', $activity->id)
+                    ->where('student_id', $sid)->where('status', 'not_submitted')
+                    ->whereNull('notified_at')->update(['status' => 'submitted']);
+            } elseif ($isActivityPastDue) {
+                HomeworkPending::updateOrCreate(
+                    ['activity_id' => $activity->id, 'student_id' => $sid],
+                    ['subject_id' => $block->subject_id, 'grade_id' => $block->grade_id,
+                        'teacher_id' => auth()->user()->teacher?->id, 'year_id' => $block->year_id,
+                        'trimester_id' => $block->trimester_id,
+                        'description' => 'Tarea no presentada: '.$activity->name,
+                        'due_date' => $activity->date, 'status' => 'not_submitted']
+                );
             }
-            $this->invalidateGradebookAggregates(
-                (int) $block->year_id, (int) $block->subject_id, (int) $block->grade_id, (int) $block->trimester_id,
-            );
         }
+
+        $this->invalidateGradebookAggregates(
+            (int) $block->year_id, (int) $block->subject_id, (int) $block->grade_id, (int) $block->trimester_id,
+        );
+
+        $this->savedGradeKeys[$activity->id.'_'.$studentId] = true;
         $this->loadAssessmentBlocks();
     }
-
     public function saveExamGrade($studentId, $value): void
     {
         if (!$this->isGradingOpen()) {
