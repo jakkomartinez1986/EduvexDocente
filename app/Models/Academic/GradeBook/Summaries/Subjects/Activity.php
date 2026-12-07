@@ -16,7 +16,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string|null $topic
  * @property string|null $description
- * @property string|null $date
+ * @property Carbon|null $date
  * @property float $max_score
  * @property bool $status
  * @property string|null $client_uid

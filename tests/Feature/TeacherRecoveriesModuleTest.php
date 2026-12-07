@@ -84,6 +84,16 @@ function recoveriesRowsOf($component): Collection
     return collect($component->get('appliedExamRecoveries'));
 }
 
+it('muestra grado, seccion y jornada en el selector de grado', function (): void {
+    $context = recoveriesModuleContext();
+    $this->actingAs($context['teacher']->user);
+
+    $grade = $context['grade']->load('nivel.shift');
+    $label = $grade->grade_name.' - '.$grade->section.' - '.$grade->nivel->shift->shift_name;
+
+    Livewire::test(RECOVERIES_COMPONENT)->assertSee($label);
+});
+
 it('el docente solo ve recuperaciones aplicadas de su asignatura aunque el estudiante tenga otras', function (): void {
     $context = recoveriesModuleContext();
     $otherTeacher = Teacher::factory()->create();

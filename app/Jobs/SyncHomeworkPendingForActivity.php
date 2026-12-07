@@ -67,6 +67,12 @@ class SyncHomeworkPendingForActivity implements ShouldQueue
                 ->update(['status' => 'submitted']);
         }
 
+        $isPastDue = $activity->date !== null && $activity->date->lte(today());
+
+        if (! $isPastDue) {
+            return;
+        }
+
         $pendingIds = collect($enrolledIds)
             ->filter(fn ($id): bool => ! in_array($id, $gradedIds, true))
             ->toArray();

@@ -4,7 +4,7 @@
 @endphp
 
 @if($activeBlock)
-    <div wire:key="view-block-detail" class="mb-4">
+    <div wire:key="view-block-detail-{{ $activeBlock->id }}-{{ $selectedSubjectId }}-{{ $selectedGradeId }}-{{ $selectedTrimesterId }}" class="mb-4">
         <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden">
             <div class="flex items-center justify-between px-5 py-4 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-700">
                 <div>
@@ -127,13 +127,21 @@
                                         $grade = $activity->grades->firstWhere('student_id', $student->id);
                                         $val = $grade?->grade;
                                     @endphp
-                                    <td class="px-2 py-2 text-center">
+                                                                        <td class="px-2 py-2 text-center">
+                                        @php $isSaved = isset($this->savedGradeKeys[$activity->id.'_'.$student->id]); @endphp
                                         @if($this->isGradingOpen())
-                                            <input type="number" min="0" max="10" step="0.1"
-                                                   class="w-14 px-1 py-1 border border-zinc-200 dark:border-zinc-600 rounded text-xs font-mono text-center bg-white dark:bg-zinc-800 focus:outline-2 focus:outline-blue-500"
-                                                   value="{{ $val ?? '' }}"
-                                                   placeholder="—"
-                                                   wire:change="saveGrade({{ $activity->id }}, {{ $student->id }}, $event.target.value)">
+                                            <div class="inline-flex items-center gap-1">
+                                                <input type="number" min="0" max="10" step="0.1"
+                                                       class="w-14 px-1 py-1 border rounded text-xs font-mono text-center bg-white dark:bg-zinc-800 focus:outline-2 focus:outline-blue-500 {{ $isSaved ? 'border-emerald-500 ring-1 ring-emerald-400' : 'border-zinc-200 dark:border-zinc-600' }}"
+                                                       value="{{ $val ?? '' }}"
+                                                       placeholder="-"
+                                                       title="{{ $isSaved ? __('Guardado') : '' }}"
+                                                       wire:key="grade-{{ $activity->id }}-{{ $student->id }}-{{ $selectedSubjectId }}-{{ $selectedGradeId }}"
+                                                       wire:change="saveGrade({{ $activity->id }}, {{ $student->id }}, $event.target.value)">
+                                                @if($isSaved)
+                                                    <flux:icon.check-circle class="size-4 text-emerald-500" />
+                                                @endif
+                                            </div>
                                         @else
                                             <span class="font-mono text-xs {{ match(true) {
                                                 $val !== null && $val >= 7 => 'text-emerald-700',
@@ -141,7 +149,7 @@
                                                 $val !== null => 'text-red-700',
                                                 default => 'text-zinc-300',
                                             } }}">
-                                                {{ $val ?? '—' }}
+                                                {{ $val ?? '-' }}
                                             </span>
                                         @endif
                                     </td>
