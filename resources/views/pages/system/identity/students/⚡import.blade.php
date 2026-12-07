@@ -277,7 +277,7 @@ new #[Title('Importar Estudiantes')] class extends Component {
                         <option value="">-- {{ __('Seleccionar grado') }} --</option>
                         @foreach($this->grades as $grade)
                             <option value="{{ $grade->id }}" @selected($this->gradeId === $grade->id)>
-                                {{ $grade->grade_name }} {{ $grade->section ? '/ '.$grade->section : '' }}
+                                {{ $grade->grade_name }} - {{ $grade->section ?? '' }} - {{ $grade->nivel?->shift?->shift_name ?? '' }}
                             </option>
                         @endforeach
                     </flux:select>
@@ -351,6 +351,18 @@ new #[Title('Importar Estudiantes')] class extends Component {
                     </form>
                 </div>
             </div>
+
+            @if ($this->errorMessage)
+                <div class="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-4 mb-4">
+                    <div class="flex gap-3">
+                        <flux:icon.exclamation-circle class="text-red-500 shrink-0 mt-0.5" />
+                        <div class="text-sm text-red-700 dark:text-red-300">
+                            <p class="font-medium">{{ __('Error al importar') }}</p>
+                            <p>{{ $this->errorMessage }}</p>
+                        </div>
+                    </div>
+                </div>
+            @endif
 
             <div class="flex gap-4 mb-4">
                 <flux:badge color="blue">{{ __('Total') }}: {{ $this->totalRows }}</flux:badge>

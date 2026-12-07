@@ -25,7 +25,7 @@ function buildQualitativeReportData(string $type, array $context, int $studentId
     );
 }
 
-it('filtra los indicadores de OVP por eje y normaliza todos S a A+', function (): void {
+it('filtra los indicadores de OVP por eje y suma los cinco S como A+', function (): void {
     $context = syncContext();
     $context['grade']->update(['grade_name' => '8° EGB Basica Superior']);
     $student = $context['students']->first();

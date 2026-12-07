@@ -901,7 +901,7 @@ new #[Title('Libro de Incidencias')] class extends Component
             ->values()
             ->map(fn ($g) => [
                 'id' => $g['id'],
-                'name' => ($g['grade_name'] ?? '').' '.($g['section'] ?? ''),
+                'name' => ($g->grade_name ?? '').' - '.($g->section ?? '').' - '.($g->nivel?->shift?->shift_name ?? ''),
             ])
             ->values()
             ->all();
@@ -1252,7 +1252,11 @@ new #[Title('Libro de Incidencias')] class extends Component
 
         $results = collect();
 
-        foreach ($schedules as $schedule) {
+        $uniqueSchedules = $schedules
+            ->unique(fn ($schedule) => $schedule->subject_id.':'.$schedule->grade_id)
+            ->values();
+
+        foreach ($uniqueSchedules as $schedule) {
             $gradeStudentIds = $enrollments->where('grade_id', $schedule->grade_id)->pluck('student_id');
 
             foreach ($gradeStudentIds as $sid) {
@@ -1659,7 +1663,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                     </div>
                     <div class="w-full sm:w-56">
                         <flux:label>{{ __('Grado') }}</flux:label>
-                        <flux:select wire:model="filterGradeId" placeholder="{{ __('Todos') }}">
+                        <flux:select wire:model.live="filterGradeId" wire:key="filter-grade-select" placeholder="{{ __('Todos') }}">
                             @foreach($this->filterGrades as $grade)
                                 <flux:select.option value="{{ $grade['id'] }}">{{ $grade['name'] }}</flux:select.option>
                             @endforeach
@@ -1667,7 +1671,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                     </div>
                     <div class="w-full sm:w-56">
                         <flux:label>{{ __('Asignatura') }}</flux:label>
-                        <flux:select wire:model="filterSubjectId" placeholder="{{ __('Todas') }}">
+                        <flux:select wire:model.live="filterSubjectId" wire:key="filter-subject-select-{{ $filterGradeId ?? 'all' }}" placeholder="{{ __('Todas') }}">
                             @foreach($this->filterSubjects as $subject)
                                 <flux:select.option value="{{ $subject['id'] }}">{{ $subject['subject_name'] }}</flux:select.option>
                             @endforeach

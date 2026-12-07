@@ -8,6 +8,7 @@ use App\Models\Academic\GradeBook\Summaries\Subjects\ActivityGrade;
 use App\Models\Academic\GradeBook\Summaries\Subjects\AssessmentBlock;
 use App\Models\Identity\Users\Student;
 use App\Models\Management\Enrollments\StudentEnrollment;
+use App\Models\StudentManagement\Academics\HomeworkPending;
 use App\Services\TeacherManagement\CourseAveragesComputer;
 use App\Services\TeacherManagement\GradebookCache;
 use Illuminate\Support\Carbon;
@@ -333,4 +334,42 @@ it('deleteBlock invalida los agregados y el recálculo los computa sin el bloque
     $aggregates = Cache::get($key);
     expect($aggregates['hasData'])->toBeFalse()
         ->and($aggregates['formative'])->toBe([]);
+});
+
+it('no genera tareas pendientes para actividades que aun no vencen', function (): void {
+    Bus::fake([RecalculateCourseAverages::class]);
+    $context = gradebookSfcContext();
+
+    Activity::query()->findOrFail($context['activity']->id)->update([
+        'date' => Carbon::tomorrow()->toDateString(),
+    ]);
+
+    Livewire::actingAs($context['teacher']->user)
+        ->test('pages::system.teachers-management.teachers.gradebook.index')
+        ->assertOk()
+        ->call('saveGrade', $context['activity']->id, (int) $context['students'][0]->id, '9');
+
+    expect(HomeworkPending::where('activity_id', $context['activity']->id)->count())->toBe(0);
+});
+
+it('genera tareas pendientes para actividades vencidas', function (): void {
+    Bus::fake([RecalculateCourseAverages::class]);
+    $context = gradebookSfcContext();
+
+    Activity::query()->findOrFail($context['activity']->id)->update([
+        'date' => Carbon::yesterday()->toDateString(),
+    ]);
+
+    Livewire::actingAs($context['teacher']->user)
+        ->test('pages::system.teachers-management.teachers.gradebook.index')
+        ->assertOk()
+        ->call('saveGrade', $context['activity']->id, (int) $context['students'][0]->id, '9');
+
+    $pending = HomeworkPending::where('activity_id', $context['activity']->id)
+        ->where('status', 'not_submitted')
+        ->pluck('student_id')
+        ->toArray();
+
+    expect($pending)->toContain((int) $context['students'][1]->id)
+        ->and($pending)->not->toContain((int) $context['students'][0]->id);
 });
