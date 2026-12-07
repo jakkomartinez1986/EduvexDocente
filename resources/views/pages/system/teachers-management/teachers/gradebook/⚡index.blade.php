@@ -801,6 +801,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
              'trimester_id' => $this->selectedTrimesterId, 'student_id' => $studentId, 'year_id' => $this->yearId],
             ['grade' => $grade, 'recorded_by' => auth()->id()]
         );
+        $this->savedGradeKeys['exam_'.(int) $studentId] = true;
         $pdfCache = app(PdfReportCache::class);
         $pdfCache->invalidateForSubjectGrade((int) $this->selectedSubjectId, (int) $this->selectedGradeId);
         $pdfCache->invalidateForTeacher((int) auth()->user()->teacher?->id);
@@ -826,6 +827,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
              'trimester_id' => $this->selectedTrimesterId, 'student_id' => $studentId, 'year_id' => $this->yearId],
             ['grade' => $grade, 'recorded_by' => auth()->id()]
         );
+        $this->savedGradeKeys['project_'.(int) $studentId] = true;
         $pdfCache = app(PdfReportCache::class);
         $pdfCache->invalidateForSubjectGrade((int) $this->selectedSubjectId, (int) $this->selectedGradeId);
         $pdfCache->invalidateForTeacher((int) auth()->user()->teacher?->id);
