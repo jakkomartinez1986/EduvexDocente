@@ -180,8 +180,8 @@
         </div>
         <div class="legend-section">
             <b>{{ __('Promedio:') }}</b>
-            S , F , O , N  — {{ __('Escalas') }}
-            · A+, A-, B+,B-, C+, C-, D+, D-, E+, E-
+            S , F , O , N — {{ __('Escalas') }}
+            · A+, A-, B+, B-, C+, C-, D+, D-, E+, E-
         </div>
     @endif
 

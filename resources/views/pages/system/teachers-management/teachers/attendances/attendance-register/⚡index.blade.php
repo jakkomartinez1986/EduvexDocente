@@ -465,7 +465,7 @@ new #[Title('Registro de Asistencia')] class extends Component {
             <flux:label>{{ __('Grado') }}</flux:label>
             <flux:select wire:model.live="selectedGradeId" placeholder="{{ __('Seleccione grado') }}">
                 @foreach($grades as $grade)
-                    <flux:select.option value="{{ $grade['id'] }}">{{ $grade['grade_name'] }} / {{ $grade['section']}} - {{ $grade['nivel']['shift']['shift_name'] ?? '' }}</flux:select.option>
+                    <flux:select.option value="{{ $grade['id'] }}">{{ $grade['grade_name'] }} - {{ $grade['section'] ?? '' }} - {{ $grade['nivel']['shift']['shift_name'] ?? '' }}</flux:select.option>
                 @endforeach
             </flux:select>
         </div>
