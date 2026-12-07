@@ -27,6 +27,14 @@ final class QualitativeGradeService
 
     private const QUAL_VALUE_MAP = ['S' => 4, 'F' => 3, 'O' => 2, 'N' => 1];
 
+    private const CAREER_GUIDANCE_VALUE_MAP = ['S' => 3, 'F' => 2, 'O' => 1];
+
+    private const CAREER_GUIDANCE_LETTER_TABLE = [
+        ['min' => 14, 'max' => 15, 'letter' => 'A+'],
+        ['min' => 10, 'max' => 13, 'letter' => 'A-'],
+        ['min' => 0, 'max' => 9, 'letter' => 'B+'],
+    ];
+
     private const QUAL_LETTER_TABLE = [
         ['min' => 35, 'max' => 36, 'letter' => 'A+'],
         ['min' => 33, 'max' => 34, 'letter' => 'A-'],
@@ -286,8 +294,8 @@ final class QualitativeGradeService
 
     /**
      * Calcula la letra a partir de los valores ya alineados a los indicadores
-     * (null = sin calificar). Los indicadores vacíos cuentan como cero, igual
-     * que en el libro de calificaciones: dividir por el total de indicadores.
+     * (null = sin calificar). En Apoyo Integral los indicadores vacíos cuentan
+     * como cero; en OVP se exigen los cinco indicadores completos.
      *
      * @param  array<int, mixed>  $values
      */
@@ -299,6 +307,10 @@ final class QualitativeGradeService
 
         if ($type === 'reading_promotion') {
             return $this->calculateReadingAverage($values);
+        }
+
+        if ($type === 'career_guidance') {
+            return $this->calculateCareerGuidanceAverage($values);
         }
 
         return $this->calculateSfoNAverage($values);
@@ -349,6 +361,34 @@ final class QualitativeGradeService
     /**
      * @param  array<int, mixed>  $values
      */
+    private function calculateCareerGuidanceAverage(array $values): ?string
+    {
+        if (count($values) !== 5) {
+            return null;
+        }
+
+        $total = 0;
+
+        foreach ($values as $value) {
+            if (! is_string($value) || ! isset(self::CAREER_GUIDANCE_VALUE_MAP[$value])) {
+                return null;
+            }
+
+            $total += self::CAREER_GUIDANCE_VALUE_MAP[$value];
+        }
+
+        foreach (self::CAREER_GUIDANCE_LETTER_TABLE as $range) {
+            if ($total >= $range['min'] && $total <= $range['max']) {
+                return $range['letter'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<int, mixed>  $values
+     */
     private function calculateSfoNAverage(array $values): ?string
     {
         $sum = 0;
@@ -367,7 +407,6 @@ final class QualitativeGradeService
 
         // Normaliza la suma a una escala equivalente de 9 indicadores: la tabla
         // QUAL_LETTER_TABLE (A+ = 35-36) solo es alcanzable con 9 indicadores.
-        // OVP solo tiene 5 por eje, así que sin normalizar todos "S" daba C+.
         $normalized = (int) round($sum / count($values) * 9);
 
         foreach (self::QUAL_LETTER_TABLE as $range) {

@@ -277,7 +277,7 @@ new #[Title('Importar Estudiantes')] class extends Component {
                         <option value="">-- {{ __('Seleccionar grado') }} --</option>
                         @foreach($this->grades as $grade)
                             <option value="{{ $grade->id }}" @selected($this->gradeId === $grade->id)>
-                                {{ $grade->grade_name }} {{ $grade->section ? '/ '.$grade->section : '' }}
+                                {{ $grade->grade_name }} - {{ $grade->section ?? '' }} - {{ $grade->nivel?->shift?->shift_name ?? '' }}
                             </option>
                         @endforeach
                     </flux:select>
