@@ -115,11 +115,30 @@ class ExamRecovery extends Model
         return self::METHODS[$this->update_method] ?? $this->update_method;
     }
 
+    /**
+     * Nota final del refuerzo de examen (regla A/B/C con truncado a 2 decimales).
+     *
+     * - A: original < 7  -> MIN(TRUNCAR((original + refuerzo) / 2), 7)
+     * - B: 7 <= original < 9 -> MIN(TRUNCAR((original + refuerzo) / 2), 9)
+     * - C: original >= 9 -> se conserva la nota original (no se aplica refuerzo)
+     *
+     * El parametro $method se conserva por compatibilidad con registros y
+     * clientes offline; la regla del examen no depende de el.
+     */
     public static function computeFinalGrade(float $originalGrade, float $recoveryGrade, string $method): float
     {
-        return match ($method) {
-            self::METHOD_HIGHEST => round(max($originalGrade, $recoveryGrade), 2),
-            default => round(($originalGrade + $recoveryGrade) / 2, 2),
-        };
+        if ($originalGrade >= 9.0) {
+            return self::truncate($originalGrade);
+        }
+
+        $average = self::truncate(($originalGrade + $recoveryGrade) / 2);
+        $cap = $originalGrade < 7.0 ? 7.0 : 9.0;
+
+        return min($average, $cap);
+    }
+
+    private static function truncate(float $value): float
+    {
+        return floor($value * 100) / 100;
     }
 }
