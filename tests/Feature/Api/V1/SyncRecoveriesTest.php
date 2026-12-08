@@ -164,7 +164,7 @@ it('registra y aplica recuperaciones de examen por push de forma idempotente', f
         'trimester_id' => $context['trimester']->id,
         'year_id' => $context['year']->id,
         'student_id' => $a->id,
-        'recovery_grade' => 14.0,
+        'recovery_grade' => 10.0,
         'client_uid' => $clientUid,
     ];
 
@@ -194,7 +194,7 @@ it('registra y aplica recuperaciones de examen por push de forma idempotente', f
     expect((float) StudentExam::query()
         ->where('student_id', $a->id)
         ->where('subject_id', $context['subject']->id)
-        ->value('grade'))->toBe(9.0);
+        ->value('grade'))->toBe(7.0);
 });
 
 it('rechaza registrar recuperaciones sin client_uid en el push', function (): void {

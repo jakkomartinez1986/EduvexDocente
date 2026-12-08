@@ -37,7 +37,7 @@ new #[Title('Recuperaciones')] class extends Component {
     public array $activities = [];
 
     public float $passingGrade = 7;
-    public float $examMaxScore = 20;
+    public float $examMaxScore = 10;
 
     public array $recoveryGrade = [];
     public array $recoveryMethod = [];
@@ -666,6 +666,17 @@ new #[Title('Recuperaciones')] class extends Component {
         $pdfCache->invalidateForSubjectGrade((int) $recovery->subject_id, (int) $recovery->grade_id);
         $pdfCache->invalidateForTeacher((int) auth()->user()->teacher?->id);
         $pdfCache->invalidateForStudent((int) $recovery->student_id);
+
+        $teacherId = auth()->user()->teacher?->id;
+        if ($teacherId !== null) {
+            app(\App\Services\TeacherManagement\GradebookCache::class)->forget(
+                (int) $recovery->year_id,
+                (int) $recovery->subject_id,
+                (int) $recovery->grade_id,
+                (int) $teacherId,
+                (int) $recovery->trimester_id,
+            );
+        }
 
         Flux::toast(variant: 'success', text: __('Nota de examen actualizada en el libro de calificaciones.'));
     }
