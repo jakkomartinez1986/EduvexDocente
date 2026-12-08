@@ -373,3 +373,29 @@ it('genera tareas pendientes para actividades vencidas', function (): void {
     expect($pending)->toContain((int) $context['students'][1]->id)
         ->and($pending)->not->toContain((int) $context['students'][0]->id);
 });
+
+it('marca el examen como guardado al calificarlo', function (): void {
+    Bus::fake([RecalculateCourseAverages::class]);
+    $context = gradebookSfcContext();
+    $studentId = (int) $context['students'][0]->id;
+
+    $component = Livewire::actingAs($context['teacher']->user)
+        ->test('pages::system.teachers-management.teachers.gradebook.index')
+        ->assertOk()
+        ->call('saveExamGrade', $studentId, '8');
+
+    expect($component->get('savedGradeKeys'))->toHaveKey('exam_'.$studentId);
+});
+
+it('marca el proyecto como guardado al calificarlo', function (): void {
+    Bus::fake([RecalculateCourseAverages::class]);
+    $context = gradebookSfcContext();
+    $studentId = (int) $context['students'][0]->id;
+
+    $component = Livewire::actingAs($context['teacher']->user)
+        ->test('pages::system.teachers-management.teachers.gradebook.index')
+        ->assertOk()
+        ->call('saveProjectGrade', $studentId, '7');
+
+    expect($component->get('savedGradeKeys'))->toHaveKey('project_'.$studentId);
+});

@@ -52,6 +52,7 @@
                     $totalAvg = $this->getStudentTotalAverage($student->id);
                     $examGrade = $exams[$student->id]['grade'] ?? null;
                     $projectGrade = $projects[$student->id]['grade'] ?? null;
+                    $examRecovery = $examRecoveries[$student->id] ?? null;
                     $status = match(true) {
                         $totalAvg === null => 'Sin datos',
                         $totalAvg >= 7 => 'Aprobado',
@@ -71,24 +72,58 @@
                     </td>
                     <td class="px-3 py-2.5 text-center">
                         @if($this->isSumativaAvailable($selectedTrimesterId))
-                            <input type="number" min="0" max="10" step="0.1"
-                                   class="w-16 px-1.5 py-1 border border-zinc-200 dark:border-zinc-600 rounded text-xs font-mono text-center bg-white dark:bg-zinc-800 focus:outline-2 focus:outline-blue-500"
-                                   value="{{ $examGrade ?? '' }}"
-                                   placeholder="—"
-                                   wire:change="saveExamGrade({{ $student->id }}, $event.target.value)">
+                            @php $isExamSaved = isset($this->savedGradeKeys['exam_'.(int) $student->id]); @endphp
+                            <div class="inline-flex flex-col items-center gap-1">
+                                <div class="inline-flex items-center gap-1">
+                                    <input type="number" min="0" max="10" step="0.1"
+                                           class="w-16 px-1.5 py-1 border rounded text-xs font-mono text-center bg-white dark:bg-zinc-800 focus:outline-2 focus:outline-blue-500 {{ $isExamSaved ? 'border-emerald-500 ring-1 ring-emerald-400' : 'border-zinc-200 dark:border-zinc-600' }}"
+                                           value="{{ $examGrade ?? '' }}"
+                                           placeholder="—"
+                                           title="{{ $isExamSaved ? __('Guardado') : '' }}"
+                                           wire:key="exam-{{ $student->id }}-{{ $selectedSubjectId }}-{{ $selectedGradeId }}-{{ $selectedTrimesterId }}"
+                                           wire:change="saveExamGrade({{ $student->id }}, $event.target.value)">
+                                    @if($isExamSaved)
+                                        <flux:icon.check-circle class="size-4 text-emerald-500" />
+                                    @endif
+                                </div>
+                                @if($examRecovery)
+                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                                          title="{{ __('Refuerzo de examen aplicado') }}">
+                                        <flux:icon.arrow-trending-up class="size-3" />
+                                        {{ number_format((float) $examRecovery['original_grade'], 2) }} → {{ number_format((float) $examRecovery['final_grade'], 2) }}
+                                    </span>
+                                @endif
+                            </div>
                         @else
-                            <span class="font-mono text-xs {{ $this->getPerformanceColor($examGrade) }}">
-                                {{ $examGrade !== null ? number_format($examGrade, 2) : '—' }}
-                            </span>
+                            <div class="inline-flex flex-col items-center gap-1">
+                                <span class="font-mono text-xs {{ $this->getPerformanceColor($examGrade) }}">
+                                    {{ $examGrade !== null ? number_format($examGrade, 2) : '—' }}
+                                </span>
+                                @if($examRecovery)
+                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                                          title="{{ __('Refuerzo de examen aplicado') }}">
+                                        <flux:icon.arrow-trending-up class="size-3" />
+                                        {{ number_format((float) $examRecovery['original_grade'], 2) }} → {{ number_format((float) $examRecovery['final_grade'], 2) }}
+                                    </span>
+                                @endif
+                            </div>
                         @endif
                     </td>
                     <td class="px-3 py-2.5 text-center">
                         @if($this->isSumativaAvailable($selectedTrimesterId))
-                            <input type="number" min="0" max="10" step="0.1"
-                                   class="w-16 px-1.5 py-1 border border-zinc-200 dark:border-zinc-600 rounded text-xs font-mono text-center bg-white dark:bg-zinc-800 focus:outline-2 focus:outline-blue-500"
-                                   value="{{ $projectGrade ?? '' }}"
-                                   placeholder="—"
-                                   wire:change="saveProjectGrade({{ $student->id }}, $event.target.value)">
+                            @php $isProjectSaved = isset($this->savedGradeKeys['project_'.(int) $student->id]); @endphp
+                            <div class="inline-flex items-center gap-1">
+                                <input type="number" min="0" max="10" step="0.1"
+                                       class="w-16 px-1.5 py-1 border rounded text-xs font-mono text-center bg-white dark:bg-zinc-800 focus:outline-2 focus:outline-blue-500 {{ $isProjectSaved ? 'border-emerald-500 ring-1 ring-emerald-400' : 'border-zinc-200 dark:border-zinc-600' }}"
+                                       value="{{ $projectGrade ?? '' }}"
+                                       placeholder="—"
+                                       title="{{ $isProjectSaved ? __('Guardado') : '' }}"
+                                       wire:key="project-{{ $student->id }}-{{ $selectedSubjectId }}-{{ $selectedGradeId }}-{{ $selectedTrimesterId }}"
+                                       wire:change="saveProjectGrade({{ $student->id }}, $event.target.value)">
+                                @if($isProjectSaved)
+                                    <flux:icon.check-circle class="size-4 text-emerald-500" />
+                                @endif
+                            </div>
                         @else
                             <span class="font-mono text-xs {{ $this->getPerformanceColor($projectGrade) }}">
                                 {{ $projectGrade !== null ? number_format($projectGrade, 2) : '—' }}

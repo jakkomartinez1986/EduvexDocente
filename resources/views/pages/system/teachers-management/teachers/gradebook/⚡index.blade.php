@@ -7,6 +7,7 @@ use App\Models\Academic\GradeBook\Summaries\Subjects\ActivityGrade;
 use App\Models\Academic\GradeBook\Summaries\Subjects\AssessmentBlock;
 use App\Models\Academic\GradeBook\Summaries\Subjects\StudentExam;
 use App\Models\Academic\GradeBook\Summaries\Subjects\StudentProject;
+use App\Models\Academic\GradeBook\Summaries\Supplementary\ExamRecovery;
 use App\Models\Academic\GradeBook\Summaries\Supplementary\SupplementaryExam;
 use App\Models\Academic\GradeBook\Cualitatives\CareerGuidance\CareerGuidance;
 use App\Models\Academic\GradeBook\Cualitatives\CareerGuidance\CareerGuidanceIndicator;
@@ -45,6 +46,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
     public $assessmentBlocks;
     public array $exams = [];
     public array $projects = [];
+    public array $examRecoveries = [];
     public mixed $activeBlockId = null;
     public string $activeTab = '';
     public array $supletorios = [];
@@ -116,6 +118,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             $this->assessmentBlocks = collect();
             $this->exams = [];
             $this->projects = [];
+            $this->examRecoveries = [];
             $this->supletorios = [];
             $this->qualitativeGrades = [];
             $this->qualitativeIndicators = [];
@@ -182,6 +185,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             $this->assessmentBlocks = collect();
             $this->exams = [];
             $this->projects = [];
+            $this->examRecoveries = [];
             $this->supletorios = [];
             $this->loadQualitativeData();
             $this->resetPage();
@@ -191,6 +195,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             $this->assessmentBlocks = collect();
             $this->exams = [];
             $this->projects = [];
+            $this->examRecoveries = [];
             $this->activeBlockId = '_supletorios';
         } else {
             $this->loadAssessmentBlocks();
@@ -246,6 +251,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
         if (!$this->selectedSubjectId || !$this->selectedGradeId || !$this->selectedTrimesterId) {
             $this->exams = [];
             $this->projects = [];
+            $this->examRecoveries = [];
             return;
         }
         $studentIds = $this->getStudentIds();
@@ -253,6 +259,14 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             ->where('subject_id', $this->selectedSubjectId)
             ->where('grade_id', $this->selectedGradeId)
             ->where('trimester_id', $this->selectedTrimesterId)
+            ->whereIn('student_id', $studentIds)
+            ->get()->keyBy('student_id')->toArray();
+
+        $this->examRecoveries = ExamRecovery::where('year_id', $this->yearId)
+            ->where('subject_id', $this->selectedSubjectId)
+            ->where('grade_id', $this->selectedGradeId)
+            ->where('trimester_id', $this->selectedTrimesterId)
+            ->where('is_applied', true)
             ->whereIn('student_id', $studentIds)
             ->get()->keyBy('student_id')->toArray();
 
@@ -801,6 +815,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
              'trimester_id' => $this->selectedTrimesterId, 'student_id' => $studentId, 'year_id' => $this->yearId],
             ['grade' => $grade, 'recorded_by' => auth()->id()]
         );
+        $this->savedGradeKeys['exam_'.(int) $studentId] = true;
         $pdfCache = app(PdfReportCache::class);
         $pdfCache->invalidateForSubjectGrade((int) $this->selectedSubjectId, (int) $this->selectedGradeId);
         $pdfCache->invalidateForTeacher((int) auth()->user()->teacher?->id);
@@ -826,6 +841,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
              'trimester_id' => $this->selectedTrimesterId, 'student_id' => $studentId, 'year_id' => $this->yearId],
             ['grade' => $grade, 'recorded_by' => auth()->id()]
         );
+        $this->savedGradeKeys['project_'.(int) $studentId] = true;
         $pdfCache = app(PdfReportCache::class);
         $pdfCache->invalidateForSubjectGrade((int) $this->selectedSubjectId, (int) $this->selectedGradeId);
         $pdfCache->invalidateForTeacher((int) auth()->user()->teacher?->id);
