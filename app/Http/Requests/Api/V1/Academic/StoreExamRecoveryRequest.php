@@ -23,7 +23,7 @@ final class StoreExamRecoveryRequest extends FormRequest
             'trimester_id' => ['required', 'integer'],
             'year_id' => ['nullable', 'integer'],
             'student_id' => ['required', 'integer'],
-            'recovery_grade' => ['required', 'numeric', 'min:0', 'max:20'],
+            'recovery_grade' => ['required', 'numeric', 'min:0', 'max:10'],
             'update_method' => ['nullable', 'string', 'in:'.implode(',', array_keys(ExamRecovery::METHODS))],
             'client_uid' => ['nullable', 'uuid'],
         ];
