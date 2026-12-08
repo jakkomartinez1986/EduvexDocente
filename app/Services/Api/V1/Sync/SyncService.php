@@ -442,7 +442,7 @@ final class SyncService
                 'trimester_id' => ['required', 'integer', 'exists:academic_periods,id'],
                 'year_id' => ['nullable', 'integer', 'exists:scolar_years,id'],
                 'student_id' => ['required', 'integer'],
-                'recovery_grade' => ['required', 'numeric', 'min:0', 'max:20'],
+                'recovery_grade' => ['required', 'numeric', 'min:0', 'max:10'],
                 'update_method' => ['nullable', 'string', 'in:average,highest'],
                 'client_uid' => ['required', 'uuid'],
             ],
