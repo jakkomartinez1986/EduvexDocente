@@ -3,6 +3,7 @@
 namespace App\Models\Setting\EducationalSettings;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,7 +21,7 @@ use Illuminate\Support\Carbon;
 #[Fillable(['formative_input_policy_id', 'min_weekly_hours', 'max_weekly_hours', 'min_formative_inputs'])]
 class FormativeInputPolicyRange extends Model
 {
-    /** @use HasFactory<\Illuminate\Database\Eloquent\Factories\Factory<self>> */
+    /** @use HasFactory<Factory<self>> */
     use HasFactory;
 
     protected function casts(): array

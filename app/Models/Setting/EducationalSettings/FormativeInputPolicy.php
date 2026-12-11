@@ -5,6 +5,7 @@ namespace App\Models\Setting\EducationalSettings;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,7 +28,7 @@ use Illuminate\Support\Carbon;
 #[Fillable(['year_id', 'name', 'is_active', 'effective_from', 'notes', 'created_by'])]
 class FormativeInputPolicy extends Model
 {
-    /** @use HasFactory<\Illuminate\Database\Eloquent\Factories\Factory<self>> */
+    /** @use HasFactory<Factory<self>> */
     use HasFactory, SoftDeletes;
 
     protected function casts(): array
