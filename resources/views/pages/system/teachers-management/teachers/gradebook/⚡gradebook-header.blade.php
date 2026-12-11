@@ -57,6 +57,7 @@
     </div>
 
     @if($selectedSubjectId && $selectedGradeId)
+        @php $formativeCompliance = ($selectedTrimesterId != -1 && ! $this->isQualitativeSubject()) ? $this->getFormativeCompliance() : null; @endphp
         <div class="flex items-center gap-4 mb-4 px-4 py-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl">
             <div class="flex-1">
                 <div class="flex items-center gap-3 flex-wrap">
@@ -65,6 +66,44 @@
                     <span class="text-sm text-zinc-500">{{ $this->getShiftName() }}</span>
                     <span class="text-sm text-zinc-500">{{ $this->getStudentCount() }} {{ __('estudiantes') }}</span>
                 </div>
+                @if($formativeCompliance)
+                    <div class="mt-2 flex items-start gap-3 flex-wrap">
+                        <div class="text-[11px] text-zinc-600 dark:text-zinc-300">
+                            <span class="font-semibold text-zinc-700 dark:text-zinc-200">{{ __('Control de insumos formativos') }}:</span>
+                            {{ __('Bloques/horas semanales') }}: {{ $formativeCompliance['weekly_hours'] ?? '—' }}
+                            <span class="mx-1 text-zinc-400">|</span>
+                            {{ __('Mínimo requerido') }}: {{ $formativeCompliance['minimum_required'] ?? '—' }}
+                            <span class="mx-1 text-zinc-400">|</span>
+                            {{ __('Registrados') }}: {{ $formativeCompliance['registered'] }}
+                            <span class="mx-1 text-zinc-400">|</span>
+                            {{ __('Pendientes') }}: {{ $formativeCompliance['missing'] }}
+                        </div>
+                        @if($formativeCompliance['minimum_required'] === null)
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                {{ __('Sin validación automática') }}
+                            </span>
+                        @elseif($formativeCompliance['compliant'])
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                                {{ __('Cumplimiento completado') }}
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                                {{ __('Faltan :n', ['n' => $formativeCompliance['missing']]) }}
+                            </span>
+                        @endif
+                    </div>
+                    <p class="mt-1 text-[11px] {{ $formativeCompliance['minimum_required'] === null ? 'text-zinc-600 dark:text-zinc-400' : ($formativeCompliance['compliant'] ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300') }}">
+                        @if($formativeCompliance['weekly_hours'] === null)
+                            {{ __('No se encontró horario activo para esta asignatura/curso/trimestre. Configure el horario para validar automáticamente el mínimo de insumos formativos.') }}
+                        @elseif($formativeCompliance['minimum_required'] === null)
+                            {{ __('No existe una política/rango configurado para :n bloques/horas semanales en el período académico seleccionado.', ['n' => $formativeCompliance['weekly_hours']]) }}
+                        @elseif($formativeCompliance['compliant'])
+                            {{ __('Cumplimiento de insumos formativos completado. La impresión del reporte sumativo está habilitada.') }}
+                        @else
+                            {{ __('Para habilitar la impresión del reporte sumativo debes completar los :min insumos formativos mínimos establecidos para esta asignatura. Actualmente tienes :registered registrados; te faltan :missing.', ['min' => $formativeCompliance['minimum_required'], 'registered' => $formativeCompliance['registered'], 'missing' => $formativeCompliance['missing']]) }}
+                        @endif
+                    </p>
+                @endif
             </div>
             @if(!$this->isQualitativeSubject())
                 @if($gradingScheme && $selectedTrimesterId != -1)
@@ -93,16 +132,23 @@
                                      title="{{ __('Imprimir notas formativas') }}">
                             {{ __('Imprimir Formativas') }}
                         </flux:button>
-                        <flux:button size="sm" variant="filled" color="emerald" icon="printer"
-                                     href="{{ route('admin.summaries.gradebook.pdf.print-summative', [
-                                         'subject_id' => $selectedSubjectId,
-                                         'grade_id' => $selectedGradeId,
-                                         'trimester_id' => $selectedTrimesterId,
-                                     ]) }}"
-                                     target="_blank"
-                                     title="{{ __('Imprimir notas sumativas') }}">
-                            {{ __('Imprimir Sumativas') }}
-                        </flux:button>
+                        @if($formativeCompliance && $formativeCompliance['minimum_required'] !== null && ! $formativeCompliance['compliant'])
+                            <flux:button size="sm" variant="filled" color="emerald" icon="printer" disabled
+                                         title="{{ __('Completa los insumos formativos mínimos para habilitar este reporte.') }}">
+                                {{ __('Imprimir Sumativas') }}
+                            </flux:button>
+                        @else
+                            <flux:button size="sm" variant="filled" color="emerald" icon="printer"
+                                         href="{{ route('admin.summaries.gradebook.pdf.print-summative', [
+                                             'subject_id' => $selectedSubjectId,
+                                             'grade_id' => $selectedGradeId,
+                                             'trimester_id' => $selectedTrimesterId,
+                                         ]) }}"
+                                         target="_blank"
+                                         title="{{ __('Imprimir notas sumativas') }}">
+                                {{ __('Imprimir Sumativas') }}
+                            </flux:button>
+                        @endif
                     </div>
                 @endif
                 @if($selectedTrimesterId == ($trimesters[2]['id'] ?? null))

@@ -1104,6 +1104,26 @@ new #[Title('Libro de Calificaciones')] class extends Component {
         return $this->currentSchedule()['subject']['subject_name'] ?? '';
     }
 
+    public function getFormativeCompliance(): ?array
+    {
+        if (! $this->selectedSubjectId || ! $this->selectedGradeId || ! $this->selectedTrimesterId || $this->selectedTrimesterId == self::SUPLETORIO_MODE || $this->isQualitativeSubject()) {
+            return null;
+        }
+
+        $teacherId = (int) (auth()->user()->teacher?->id ?? 0);
+        if ($teacherId === 0) {
+            return null;
+        }
+
+        return app(\App\Services\Academic\FormativeInputComplianceService::class)->evaluate(
+            (int) $this->selectedSubjectId,
+            (int) $this->selectedGradeId,
+            (int) $this->selectedTrimesterId,
+            (int) $this->yearId,
+            $teacherId,
+        );
+    }
+
     public function getGradeName(): string
     {
         $schedule = $this->currentSchedule();
