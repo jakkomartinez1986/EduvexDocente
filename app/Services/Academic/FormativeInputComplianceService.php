@@ -60,23 +60,38 @@ final class FormativeInputComplianceService
             ->where('is_active', true)
             ->whereNull('deleted_at');
 
-        $trimesterCount = (clone $base)
+        $schedules = (clone $base)
             ->where('trimester_id', $trimesterId)
-            ->get(['day', 'start_time', 'end_time'])
-            ->unique(fn (ClassSchedule $schedule): string => $schedule->day.'|'.$schedule->start_time.'|'.$schedule->end_time)
-            ->count();
+            ->with('grade:id,grade_name')
+            ->get(['id', 'day', 'start_time', 'end_time', 'grade_id']);
 
-        if ($trimesterCount > 0) {
-            return $trimesterCount;
+        if ($schedules->isEmpty()) {
+            $schedules = (clone $base)
+                ->whereNull('trimester_id')
+                ->with('grade:id,grade_name')
+                ->get(['id', 'day', 'start_time', 'end_time', 'grade_id']);
         }
 
-        $yearCount = (clone $base)
-            ->whereNull('trimester_id')
-            ->get(['day', 'start_time', 'end_time'])
-            ->unique(fn (ClassSchedule $schedule): string => $schedule->day.'|'.$schedule->start_time.'|'.$schedule->end_time)
-            ->count();
+        if ($schedules->isEmpty()) {
+            return null;
+        }
 
-        return $yearCount > 0 ? $yearCount : null;
+        $uniqueSessions = $schedules->unique(
+            fn (ClassSchedule $schedule): string => $schedule->day.'|'.$schedule->start_time.'|'.$schedule->end_time
+        );
+
+        $totalMinutes = (int) $uniqueSessions->sum(
+            fn (ClassSchedule $schedule): int => (int) $schedule->start_time->diffInMinutes($schedule->end_time)
+        );
+
+        if ($totalMinutes <= 0) {
+            return null;
+        }
+
+        $gradeName = (string) $uniqueSessions->first()->grade->grade_name;
+        $minutesPerBlock = str_contains(strtoupper($gradeName), 'BT') ? 40 : 45;
+
+        return max(1, (int) round($totalMinutes / $minutesPerBlock));
     }
 
     public function minimumRequiredForHours(?int $weeklyHours, ?FormativeInputPolicy $policy): ?int
