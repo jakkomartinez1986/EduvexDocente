@@ -81,7 +81,7 @@ final class FormativeInputComplianceService
         );
 
         $totalMinutes = (int) $uniqueSessions->sum(
-            fn (ClassSchedule $schedule): int => (int) $schedule->start_time->diffInMinutes($schedule->end_time)
+            fn (ClassSchedule $schedule): int => (int) Carbon::parse($schedule->start_time)->diffInMinutes(Carbon::parse($schedule->end_time))
         );
 
         if ($totalMinutes <= 0) {
