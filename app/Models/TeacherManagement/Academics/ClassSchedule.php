@@ -27,8 +27,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $calendarday_id
  * @property string $schedule_type
  * @property string $day
- * @property Carbon $start_time
- * @property Carbon $end_time
+ * @property string $start_time
+ * @property string $end_time
  * @property string|null $classroom
  * @property bool $is_active
  * @property string|null $notes
