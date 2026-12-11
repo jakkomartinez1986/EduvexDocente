@@ -27,6 +27,7 @@ use Illuminate\Support\Carbon;
 #[Fillable(['year_id', 'name', 'is_active', 'effective_from', 'notes', 'created_by'])]
 class FormativeInputPolicy extends Model
 {
+    /** @use HasFactory<\Illuminate\Database\Eloquent\Factories\Factory<self>> */
     use HasFactory, SoftDeletes;
 
     protected function casts(): array
@@ -39,16 +40,25 @@ class FormativeInputPolicy extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<ScolarYear, $this>
+     */
     public function year(): BelongsTo
     {
         return $this->belongsTo(ScolarYear::class, 'year_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /**
+     * @return HasMany<FormativeInputPolicyRange, $this>
+     */
     public function ranges(): HasMany
     {
         return $this->hasMany(FormativeInputPolicyRange::class)->orderBy('min_weekly_hours');
