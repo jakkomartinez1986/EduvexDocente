@@ -33,16 +33,16 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Render de los reportes PDF del gradebook (res├║menes por asignatura y reportes
- * del tutor). Centraliza el c├│mputo que antes viv├¡a en GradebookPdfController
- * para que el job as├¡ncrono GeneratePdfReport lo re-ejecute sin depender de
+ * Render de los reportes PDF del gradebook (resúmenes por asignatura y reportes
+ * del tutor). Centraliza el cómputo que antes vivía en GradebookPdfController
+ * para que el job asíncrono GeneratePdfReport lo re-ejecute sin depender de
  * auth(): el contexto serializable (ids + teacher_id/teacher_name) lleva todo
- * lo necesario y el worker resuelve el a├▒o lectivo activo por su cuenta.
+ * lo necesario y el worker resuelve el año lectivo activo por su cuenta.
  *
- * Cada m├®todo devuelve ['binary' => string, 'filename' => string] y filename()
- * expone el nombre determin├¡stico del archivo para el chequeo previo al
+ * Cada método devuelve ['binary' => string, 'filename' => string] y filename()
+ * expone el nombre determinístico del archivo para el chequeo previo al
  * dispatch. assertDispatchable() reproduce los abort(404) que el controlador
- * emit├¡a en la petici├│n.
+ * emitía en la petición.
  */
 class GradebookPdfService
 {
@@ -82,8 +82,8 @@ class GradebookPdfService
     ) {}
 
     /**
-     * Reproduce los abort(404) que el controlador emit├¡a en la petici├│n para no
-     * encolar trabajo imposible (sin asignaci├│n, estudiante o trimestre).
+     * Reproduce los abort(404) que el controlador emitía en la petición para no
+     * encolar trabajo imposible (sin asignación, estudiante o trimestre).
      *
      * @param  array<string, mixed>  $ctx
      */
@@ -141,9 +141,9 @@ class GradebookPdfService
     }
 
     /**
-     * Buckets de PdfReportCache que determinan la versi├│n del archivo de un
-     * tipo de reporte. ├Ünica autoridad sobre qu├® buckets participan en
-     * filename() y versionSignature() para que ambos deriven la misma versi├│n.
+     * Buckets de PdfReportCache que determinan la versión del archivo de un
+     * tipo de reporte. Única autoridad sobre qué buckets participan en
+     * filename() y versionSignature() para que ambos deriven la misma versión.
      *
      * @param  array<string, mixed>  $ctx
      * @return list<string>
@@ -177,7 +177,7 @@ class GradebookPdfService
     }
 
     /**
-     * Nombre determin├¡stico del archivo; usa las mismas b├║squedas baratas que
+     * Nombre determinístico del archivo; usa las mismas búsquedas baratas que
      * los renderers para que el chequeo previo coincida con el resultado.
      *
      * @param  array<string, mixed>  $ctx
@@ -217,10 +217,10 @@ class GradebookPdfService
     }
 
     /**
-     * Hash corto de la versi├│n de los buckets que afectan al reporte. Comparte
+     * Hash corto de la versión de los buckets que afectan al reporte. Comparte
      * bucketsFor() con filename() para que uniqueId() del job cambie
-     * exactamente cuando el archivo cambiar├¡a de nombre (capa 3 del cache
-     * strategy) sin replicar la l├│gica de buckets.
+     * exactamente cuando el archivo cambiaría de nombre (capa 3 del cache
+     * strategy) sin replicar la lógica de buckets.
      *
      * @param  array<string, mixed>  $ctx
      */
@@ -230,8 +230,8 @@ class GradebookPdfService
     }
 
     /**
-     * Suffix determin├¡stico de versi├│n para el nombre de archivo: cambia cuando
-     * se incrementa la versi├│n de cualquier bucket que invalida el reporte,
+     * Suffix determinístico de versión para el nombre de archivo: cambia cuando
+     * se incrementa la versión de cualquier bucket que invalida el reporte,
      * forzando que el Object Storage aloje un archivo nuevo en vez de re-servir
      * el PDF obsoleto. Debe usarse coherentemente en filename() y en el render
      * para que el chequeo previo al dispatch coincida con el archivo real.
@@ -246,7 +246,7 @@ class GradebookPdfService
     }
 
     /**
-     * Hash determin├¡stico de las versiones actuales de un conjunto de buckets.
+     * Hash determinístico de las versiones actuales de un conjunto de buckets.
      *
      * @param  list<string>  $buckets
      */
@@ -430,7 +430,7 @@ class GradebookPdfService
             ->with('grade.nivel.shift', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontr├│ el horario.'));
+        abort_if(! $schedule, 404, __('No se encontró el horario.'));
 
         $students = Student::whereHas('enrollments', fn ($q) => $q->active()->where('grade_id', $ctx['grade_id'])->where('year_id', $yearId))
             ->with('user')
@@ -521,7 +521,7 @@ class GradebookPdfService
             ->with('grade.nivel.shift', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontr├│ el horario.'));
+        abort_if(! $schedule, 404, __('No se encontró el horario.'));
 
         $students = Student::whereHas('enrollments', fn ($q) => $q->active()->where('grade_id', $ctx['grade_id'])->where('year_id', $yearId))
             ->with('user')
@@ -615,7 +615,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontr├│ asignaci├│n de tutor├¡a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -707,7 +707,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontr├│ asignaci├│n de tutor├¡a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -789,7 +789,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontr├│ asignaci├│n de tutor├¡a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -954,7 +954,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontr├│ asignaci├│n de tutor├¡a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
 
         $gradeId = $tutorSchedule->grade_id;
         $selectedPeriod = AcademicPeriod::find($ctx['trimester_id']);
@@ -1199,7 +1199,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontr├│ asignaci├│n de tutor├¡a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -1329,7 +1329,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontr├│ asignaci├│n de tutor├¡a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -1526,7 +1526,7 @@ class GradebookPdfService
     }
 
     /**
-     * B├║squedas baratas compartidas para validaci├│n y nombres de archivo.
+     * Búsquedas baratas compartidas para validación y nombres de archivo.
      *
      * @param  array<string, mixed>  $ctx
      * @return array{year_id: int, tutorSchedule: object, student: object|null, period: object|null, gradeName: string}
@@ -1538,7 +1538,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontr├│ asignaci├│n de tutor├¡a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
 
         $student = null;
         if (isset($ctx['student_id'])) {
@@ -1580,10 +1580,10 @@ class GradebookPdfService
             ->with('grade', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontr├│ el horario.'));
+        abort_if(! $schedule, 404, __('No se encontró el horario.'));
 
         $period = isset($ctx['trimester_id']) ? AcademicPeriod::find($ctx['trimester_id']) : null;
-        abort_if($period && $period->is_supletorio, 404, __('No se encontr├│ el trimestre.'));
+        abort_if($period && $period->is_supletorio, 404, __('No se encontró el trimestre.'));
 
         return [
             'year_id' => $yearId,
@@ -1597,14 +1597,14 @@ class GradebookPdfService
     {
         return ClassSchedule::where('teacher_id', $teacherId)
             ->where('year_id', $yearId)
-            ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompa├▒amiento integral en el aula%'))
+            ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompañamiento integral en el aula%'))
             ->with('grade.nivel.shift')
             ->first();
     }
 
     /**
      * Contexto base para los reportes por asignatura (formative/summative/
-     * qualitative): datos de cabecera m├ís la lista de estudiantes del grado.
+     * qualitative): datos de cabecera más la lista de estudiantes del grado.
      *
      * @param  array<string, mixed>  $ctx
      * @return array<string, mixed>
@@ -1621,10 +1621,10 @@ class GradebookPdfService
             ->with('grade.nivel.shift', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontr├│ el horario.'));
+        abort_if(! $schedule, 404, __('No se encontró el horario.'));
 
         $period = AcademicPeriod::find($ctx['trimester_id'] ?? 0);
-        abort_if(! $period || $period->is_supletorio, 404, __('No se encontr├│ el trimestre.'));
+        abort_if(! $period || $period->is_supletorio, 404, __('No se encontró el trimestre.'));
 
         $studentQuery = Student::whereHas('enrollments', fn ($q) => $q->active()->where('grade_id', $ctx['grade_id'])->where('year_id', $yearId))
             ->with('user')
@@ -1734,7 +1734,7 @@ class GradebookPdfService
                 }
             }
 
-            $letter = $qualitative->calculateAverageFromValues($type, $values) ?? 'ÔÇö';
+            $letter = $qualitative->calculateAverageFromValues($type, $values) ?? '—';
             $obsKey = null;
 
             if ($type !== 'reading_promotion') {
@@ -1795,7 +1795,7 @@ class GradebookPdfService
     }
 
     /**
-     * Render con las mismas opciones de p├ígina que el controlador previo.
+     * Render con las mismas opciones de página que el controlador previo.
      */
     protected function renderPdf(string $view, array $data, string $paper, string $orientation): string
     {

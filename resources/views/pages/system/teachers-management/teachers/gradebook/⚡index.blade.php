@@ -1104,7 +1104,6 @@ new #[Title('Libro de Calificaciones')] class extends Component {
         return $this->currentSchedule()['subject']['subject_name'] ?? '';
     }
 
-
     public function getFormativeCompliance(): ?array
     {
         if (! $this->selectedSubjectId || ! $this->selectedGradeId || ! $this->selectedTrimesterId || $this->selectedTrimesterId == self::SUPLETORIO_MODE || $this->isQualitativeSubject()) {
@@ -1123,7 +1122,9 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             (int) $this->yearId,
             $teacherId,
         );
-    }    public function getGradeName(): string
+    }
+
+    public function getGradeName(): string
     {
         $schedule = $this->currentSchedule();
         if (!$schedule || !$schedule['grade']) {

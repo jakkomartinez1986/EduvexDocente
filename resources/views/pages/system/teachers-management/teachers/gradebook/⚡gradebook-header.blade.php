@@ -1,4 +1,4 @@
-﻿<div>
+<div>
     <div class="flex items-center justify-between mb-6">
         <div>
             <flux:heading size="xl">{{ __('Libro de Calificaciones') }}</flux:heading>
