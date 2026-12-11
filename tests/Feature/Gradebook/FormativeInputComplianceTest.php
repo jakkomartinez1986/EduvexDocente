@@ -20,7 +20,7 @@ use App\Services\Academic\FormativeInputComplianceService;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
-function makeFormativeComplianceContext(int $weeklyHours = 5): array
+function makeFormativeComplianceContext(int $weeklyHours = 5, string $gradeName = 'Octavo'): array
 {
     $admin = User::factory()->create();
     $teacherUser = User::factory()->create();
@@ -42,14 +42,14 @@ function makeFormativeComplianceContext(int $weeklyHours = 5): array
 
     $shift = Shift::query()->create(['shift_name' => 'Matutina', 'status' => 1]);
     $nivel = Nivel::query()->create(['shift_id' => $shift->id, 'nivel_name' => 'EGB', 'status' => 1]);
-    $grade = Grade::query()->create(['nivel_id' => $nivel->id, 'grade_name' => 'Octavo', 'section' => 'A', 'status' => 1]);
+    $grade = Grade::query()->create(['nivel_id' => $nivel->id, 'grade_name' => $gradeName, 'section' => 'A', 'status' => 1]);
     $area = Area::query()->create(['area_name' => 'Matemática']);
     $subject = Subject::query()->create(['area_id' => $area->id, 'subject_name' => 'Matemática']);
 
     $days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'monday2', 'tuesday2', 'wednesday2'];
     for ($i = 0; $i < $weeklyHours; $i++) {
         $start = sprintf('%02d:00', 7 + $i);
-        $end = sprintf('%02d:40', 7 + $i);
+        $end = sprintf('%02d:45', 7 + $i);
         ClassSchedule::query()->create([
             'year_id' => $year->id,
             'teacher_id' => $teacher->id,
@@ -151,6 +151,37 @@ it('determines minimum formative inputs by weekly pedagogical hours from schedul
     [6, 9],
 ]);
 
+it('counts pedagogical blocks from session duration', function (string $gradeName, int $expected) {
+    $ctx = makeFormativeComplianceContext(0, $gradeName);
+    $service = app(FormativeInputComplianceService::class);
+
+    ClassSchedule::query()->create([
+        'year_id' => $ctx['year']->id,
+        'teacher_id' => $ctx['teacher']->id,
+        'subject_id' => $ctx['subject']->id,
+        'grade_id' => $ctx['grade']->id,
+        'trimester_id' => $ctx['trimester']->id,
+        'schedule_type' => 'OFFICIAL',
+        'day' => 'friday',
+        'start_time' => '08:20',
+        'end_time' => '09:40',
+        'is_active' => true,
+    ]);
+
+    $evaluation = $service->evaluate(
+        $ctx['subject']->id,
+        $ctx['grade']->id,
+        $ctx['trimester']->id,
+        $ctx['year']->id,
+        $ctx['teacher']->id,
+    );
+
+    expect($evaluation['weekly_hours'])->toBe($expected);
+})->with([
+    ['Octavo', 2],
+    ['BT Técnico Desarrollo Software', 2],
+]);
+
 it('blocks summative report when formative inputs are below minimum and allows when compliant', function () {
     $ctx = makeFormativeComplianceContext(5);
     $service = app(FormativeInputComplianceService::class);
@@ -242,7 +273,7 @@ it('keeps historical policy per academic year and allows new period versions', f
             'schedule_type' => 'OFFICIAL',
             'day' => $day,
             'start_time' => sprintf('%02d:00', 7 + $idx),
-            'end_time' => sprintf('%02d:40', 7 + $idx),
+            'end_time' => sprintf('%02d:45', 7 + $idx),
             'is_active' => true,
         ]);
     }
