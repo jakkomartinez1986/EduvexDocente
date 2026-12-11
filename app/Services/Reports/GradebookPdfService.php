@@ -22,6 +22,7 @@ use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\TeacherManagement\Attendances\Attendance;
 use App\Models\User;
+use App\Services\Academic\FormativeInputComplianceService;
 use App\Services\Academic\GradebookReportComputer;
 use App\Services\Academic\PdfReportCache;
 use App\Services\Academic\QualitativeGradeService;
@@ -126,6 +127,16 @@ class GradebookPdfService
         if (isset($ctx['trimester_id'])) {
             $period = AcademicPeriod::find($ctx['trimester_id']);
             abort_if(! $period || $period->is_supletorio, 404, __('No se encontró el trimestre.'));
+        }
+
+        if ($type === self::SUMMATIVE) {
+            app(FormativeInputComplianceService::class)->ensureCanGenerateSummativeReport(
+                (int) $ctx['subject_id'],
+                (int) $ctx['grade_id'],
+                (int) $ctx['trimester_id'],
+                (int) $yearId,
+                (int) $teacherId,
+            );
         }
     }
 
