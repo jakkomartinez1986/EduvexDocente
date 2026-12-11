@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 final class FormativeInputComplianceService
 {
+    /** @var list<array{min_weekly_hours:int,max_weekly_hours:int|null,min_formative_inputs:int}> */
     public const DEFAULT_RANGES = [
         ['min_weekly_hours' => 1, 'max_weekly_hours' => 3, 'min_formative_inputs' => 3],
         ['min_weekly_hours' => 4, 'max_weekly_hours' => 5, 'min_formative_inputs' => 5],
@@ -84,10 +85,9 @@ final class FormativeInputComplianceService
             return null;
         }
 
-        /** @var FormativeInputPolicyRange|null $range */
         $range = $policy->ranges->first(fn (FormativeInputPolicyRange $item): bool => $item->matchesHours($weeklyHours));
 
-        return $range?->min_formative_inputs;
+        return $range instanceof FormativeInputPolicyRange ? $range->min_formative_inputs : null;
     }
 
     public function countValidFormativeInputs(int $subjectId, int $gradeId, int $trimesterId, int $yearId, int $teacherId): int
@@ -142,6 +142,12 @@ final class FormativeInputComplianceService
         ];
     }
 
+    /**
+     * @return array{
+     *   subject_id:int,grade_id:int,trimester_id:int,year_id:int,teacher_id:int,weekly_hours:?int,
+     *   minimum_required:?int,registered:int,missing:int,compliant:bool,policy_id:?int,policy_name:?string
+     * }
+     */
     public function ensureCanGenerateSummativeReport(int $subjectId, int $gradeId, int $trimesterId, int $yearId, int $teacherId): array
     {
         $evaluation = $this->evaluate($subjectId, $gradeId, $trimesterId, $yearId, $teacherId);
@@ -164,7 +170,7 @@ final class FormativeInputComplianceService
     }
 
     /**
-     * @param  array<int, array{min_weekly_hours:int,max_weekly_hours:int|null,min_formative_inputs:int}>  $ranges
+     * @param  array<int, array{min_weekly_hours:int|string,max_weekly_hours:int|string|null,min_formative_inputs:int|string}>  $ranges
      */
     public function assertValidRanges(array $ranges): void
     {
@@ -176,11 +182,10 @@ final class FormativeInputComplianceService
 
         $normalized = collect($ranges)
             ->map(function (array $range): array {
-                $min = (int) ($range['min_weekly_hours'] ?? 0);
-                $max = array_key_exists('max_weekly_hours', $range) && $range['max_weekly_hours'] !== null && $range['max_weekly_hours'] !== ''
-                    ? (int) $range['max_weekly_hours']
-                    : null;
-                $required = (int) ($range['min_formative_inputs'] ?? 0);
+                $min = (int) $range['min_weekly_hours'];
+                $maxRaw = $range['max_weekly_hours'];
+                $max = ($maxRaw === null || $maxRaw === '') ? null : (int) $maxRaw;
+                $required = (int) $range['min_formative_inputs'];
 
                 if ($min <= 0 || $required <= 0) {
                     throw ValidationException::withMessages([

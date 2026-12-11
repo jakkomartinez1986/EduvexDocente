@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
 #[Fillable(['formative_input_policy_id', 'min_weekly_hours', 'max_weekly_hours', 'min_formative_inputs'])]
 class FormativeInputPolicyRange extends Model
 {
+    /** @use HasFactory<\Illuminate\Database\Eloquent\Factories\Factory<self>> */
     use HasFactory;
 
     protected function casts(): array
@@ -32,6 +33,9 @@ class FormativeInputPolicyRange extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<FormativeInputPolicy, $this>
+     */
     public function policy(): BelongsTo
     {
         return $this->belongsTo(FormativeInputPolicy::class, 'formative_input_policy_id');
