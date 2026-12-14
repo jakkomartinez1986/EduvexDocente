@@ -1836,4 +1836,3 @@ class GradebookPdfService
         return $pdf->output();
     }
 }
-
