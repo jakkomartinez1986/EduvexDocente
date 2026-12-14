@@ -116,6 +116,9 @@ class User extends Authenticatable implements PasskeyUser
         $this->notify(new VerifyEmailNotification);
     }
 
+    /**
+     * @return HasOne<Teacher, $this>
+     */
     public function teacher(): HasOne
     {
         return $this->hasOne(Teacher::class);
