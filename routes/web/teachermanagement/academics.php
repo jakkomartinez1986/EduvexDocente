@@ -119,5 +119,3 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('/{id}/edit', 'system.teacher.activities.edit')->name('edit');
     });
 });
-
-
