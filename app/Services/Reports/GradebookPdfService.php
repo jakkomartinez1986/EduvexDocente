@@ -95,7 +95,7 @@ class GradebookPdfService
         if (in_array($type, self::TUTOR_TYPES, true)) {
             $tutorSchedule = ClassSchedule::where('teacher_id', $teacherId)
                 ->where('year_id', $yearId)
-                ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%AcompaÃ±amiento integral en el aula%'))
+                ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompa%amiento integral en el aula%'))
                 ->first();
 
             abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
@@ -1621,7 +1621,7 @@ class GradebookPdfService
     {
         return ClassSchedule::where('teacher_id', $teacherId)
             ->where('year_id', $yearId)
-            ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%AcompaÃ±amiento integral en el aula%'))
+            ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompa%amiento integral en el aula%'))
             ->with('grade.nivel.shift')
             ->first();
     }
