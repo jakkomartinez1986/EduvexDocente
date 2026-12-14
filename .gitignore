@@ -1,4 +1,4 @@
-/.phpunit.cache
+﻿/.phpunit.cache
 /node_modules
 /public/build
 /public/fonts-manifest.dev.json
@@ -23,9 +23,11 @@ yarn-error.log
 /.vscode
 /.zed
 /.ai/rules
-# Documentación local
+# Documentaci��n local
 /docs/
 # Clientes local
 /clients/
 /_baseline/
 PENDIENTES.md
+# Normativa local (no versionar)
+/nueva normativa/

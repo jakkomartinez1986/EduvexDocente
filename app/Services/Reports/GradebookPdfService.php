@@ -33,16 +33,16 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Render de los reportes PDF del gradebook (resúmenes por asignatura y reportes
- * del tutor). Centraliza el cómputo que antes vivía en GradebookPdfController
- * para que el job asíncrono GeneratePdfReport lo re-ejecute sin depender de
+ * Render de los reportes PDF del gradebook (resÃºmenes por asignatura y reportes
+ * del tutor). Centraliza el cÃ³mputo que antes vivÃ­a en GradebookPdfController
+ * para que el job asÃ­ncrono GeneratePdfReport lo re-ejecute sin depender de
  * auth(): el contexto serializable (ids + teacher_id/teacher_name) lleva todo
- * lo necesario y el worker resuelve el año lectivo activo por su cuenta.
+ * lo necesario y el worker resuelve el aÃ±o lectivo activo por su cuenta.
  *
- * Cada método devuelve ['binary' => string, 'filename' => string] y filename()
- * expone el nombre determinístico del archivo para el chequeo previo al
+ * Cada mÃ©todo devuelve ['binary' => string, 'filename' => string] y filename()
+ * expone el nombre determinÃ­stico del archivo para el chequeo previo al
  * dispatch. assertDispatchable() reproduce los abort(404) que el controlador
- * emitía en la petición.
+ * emitÃ­a en la peticiÃ³n.
  */
 class GradebookPdfService
 {
@@ -82,8 +82,8 @@ class GradebookPdfService
     ) {}
 
     /**
-     * Reproduce los abort(404) que el controlador emitía en la petición para no
-     * encolar trabajo imposible (sin asignación, estudiante o trimestre).
+     * Reproduce los abort(404) que el controlador emitÃ­a en la peticiÃ³n para no
+     * encolar trabajo imposible (sin asignaciÃ³n, estudiante o trimestre).
      *
      * @param  array<string, mixed>  $ctx
      */
@@ -95,10 +95,10 @@ class GradebookPdfService
         if (in_array($type, self::TUTOR_TYPES, true)) {
             $tutorSchedule = ClassSchedule::where('teacher_id', $teacherId)
                 ->where('year_id', $yearId)
-                ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompañamiento integral en el aula%'))
+                ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%AcompaÃ±amiento integral en el aula%'))
                 ->first();
 
-            abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+            abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
 
             if (isset($ctx['student_id'])) {
                 $student = Student::where('id', $ctx['student_id'])
@@ -122,11 +122,11 @@ class GradebookPdfService
             ->where('year_id', $yearId)
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontró el horario.'));
+        abort_if(! $schedule, 404, __('No se encontrÃ³ el horario.'));
 
         if (isset($ctx['trimester_id'])) {
             $period = AcademicPeriod::find($ctx['trimester_id']);
-            abort_if(! $period || $period->is_supletorio, 404, __('No se encontró el trimestre.'));
+            abort_if(! $period || $period->is_supletorio, 404, __('No se encontrÃ³ el trimestre.'));
         }
 
         if ($type === self::SUMMATIVE) {
@@ -141,9 +141,9 @@ class GradebookPdfService
     }
 
     /**
-     * Buckets de PdfReportCache que determinan la versión del archivo de un
-     * tipo de reporte. Única autoridad sobre qué buckets participan en
-     * filename() y versionSignature() para que ambos deriven la misma versión.
+     * Buckets de PdfReportCache que determinan la versiÃ³n del archivo de un
+     * tipo de reporte. Ãšnica autoridad sobre quÃ© buckets participan en
+     * filename() y versionSignature() para que ambos deriven la misma versiÃ³n.
      *
      * @param  array<string, mixed>  $ctx
      * @return list<string>
@@ -177,7 +177,7 @@ class GradebookPdfService
     }
 
     /**
-     * Nombre determinístico del archivo; usa las mismas búsquedas baratas que
+     * Nombre determinÃ­stico del archivo; usa las mismas bÃºsquedas baratas que
      * los renderers para que el chequeo previo coincida con el resultado.
      *
      * @param  array<string, mixed>  $ctx
@@ -217,10 +217,10 @@ class GradebookPdfService
     }
 
     /**
-     * Hash corto de la versión de los buckets que afectan al reporte. Comparte
+     * Hash corto de la versiÃ³n de los buckets que afectan al reporte. Comparte
      * bucketsFor() con filename() para que uniqueId() del job cambie
-     * exactamente cuando el archivo cambiaría de nombre (capa 3 del cache
-     * strategy) sin replicar la lógica de buckets.
+     * exactamente cuando el archivo cambiarÃ­a de nombre (capa 3 del cache
+     * strategy) sin replicar la lÃ³gica de buckets.
      *
      * @param  array<string, mixed>  $ctx
      */
@@ -230,8 +230,8 @@ class GradebookPdfService
     }
 
     /**
-     * Suffix determinístico de versión para el nombre de archivo: cambia cuando
-     * se incrementa la versión de cualquier bucket que invalida el reporte,
+     * Suffix determinÃ­stico de versiÃ³n para el nombre de archivo: cambia cuando
+     * se incrementa la versiÃ³n de cualquier bucket que invalida el reporte,
      * forzando que el Object Storage aloje un archivo nuevo en vez de re-servir
      * el PDF obsoleto. Debe usarse coherentemente en filename() y en el render
      * para que el chequeo previo al dispatch coincida con el archivo real.
@@ -246,7 +246,7 @@ class GradebookPdfService
     }
 
     /**
-     * Hash determinístico de las versiones actuales de un conjunto de buckets.
+     * Hash determinÃ­stico de las versiones actuales de un conjunto de buckets.
      *
      * @param  list<string>  $buckets
      */
@@ -267,10 +267,13 @@ class GradebookPdfService
     }
 
     /**
+     * Contexto y bloques de evaluaciÃ³n compartidos por el PDF y el Excel de
+     * notas formativas, para que ambos reportes presenten la misma matriz.
+     *
      * @param  array<string, mixed>  $ctx
-     * @return array{binary: string, filename: string}
+     * @return array<string, mixed>
      */
-    public function formative(array $ctx): array
+    public function formativeReportData(array $ctx): array
     {
         $data = $this->buildContext($ctx);
 
@@ -288,11 +291,18 @@ class GradebookPdfService
             ->orderBy('created_at')
             ->get();
 
-        $filename = $this->filename(self::FORMATIVE, $ctx);
+        return $data + ['blocks' => $blocks];
+    }
 
+    /**
+     * @param  array<string, mixed>  $ctx
+     * @return array{binary: string, filename: string}
+     */
+    public function formative(array $ctx): array
+    {
         return [
-            'binary' => $this->renderPdf('pdf.gradebook-formative', $data + ['blocks' => $blocks], 'a4', 'portrait'),
-            'filename' => $filename,
+            'binary' => $this->renderPdf('pdf.gradebook-formative', $this->formativeReportData($ctx), 'a4', 'portrait'),
+            'filename' => $this->filename(self::FORMATIVE, $ctx),
         ];
     }
 
@@ -300,7 +310,14 @@ class GradebookPdfService
      * @param  array<string, mixed>  $ctx
      * @return array{binary: string, filename: string}
      */
-    public function summative(array $ctx): array
+    /**
+     * Contexto, bloques, exámenes y proyectos compartidos por el PDF y el
+     * Excel de notas sumativas, para que ambos reportes coincidan.
+     *
+     * @param  array<string, mixed>  $ctx
+     * @return array<string, mixed>
+     */
+    public function summativeReportData(array $ctx): array
     {
         $data = $this->buildContext($ctx);
 
@@ -334,11 +351,18 @@ class GradebookPdfService
             ->orderBy('created_at')
             ->get();
 
-        $filename = $this->filename(self::SUMMATIVE, $ctx);
+        return $data + ['exams' => $exams, 'projects' => $projects, 'blocks' => $blocks];
+    }
 
+    /**
+     * @param  array<string, mixed>  $ctx
+     * @return array{binary: string, filename: string}
+     */
+    public function summative(array $ctx): array
+    {
         return [
-            'binary' => $this->renderPdf('pdf.gradebook-summative', $data + ['exams' => $exams, 'projects' => $projects, 'blocks' => $blocks], 'a4', 'portrait'),
-            'filename' => $filename,
+            'binary' => $this->renderPdf('pdf.gradebook-summative', $this->summativeReportData($ctx), 'a4', 'portrait'),
+            'filename' => $this->filename(self::SUMMATIVE, $ctx),
         ];
     }
 
@@ -430,7 +454,7 @@ class GradebookPdfService
             ->with('grade.nivel.shift', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontró el horario.'));
+        abort_if(! $schedule, 404, __('No se encontrÃ³ el horario.'));
 
         $students = Student::whereHas('enrollments', fn ($q) => $q->active()->where('grade_id', $ctx['grade_id'])->where('year_id', $yearId))
             ->with('user')
@@ -521,7 +545,7 @@ class GradebookPdfService
             ->with('grade.nivel.shift', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontró el horario.'));
+        abort_if(! $schedule, 404, __('No se encontrÃ³ el horario.'));
 
         $students = Student::whereHas('enrollments', fn ($q) => $q->active()->where('grade_id', $ctx['grade_id'])->where('year_id', $yearId))
             ->with('user')
@@ -615,7 +639,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -707,7 +731,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -789,7 +813,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -954,7 +978,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
         $selectedPeriod = AcademicPeriod::find($ctx['trimester_id']);
@@ -1199,7 +1223,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -1329,7 +1353,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -1526,7 +1550,7 @@ class GradebookPdfService
     }
 
     /**
-     * Búsquedas baratas compartidas para validación y nombres de archivo.
+     * BÃºsquedas baratas compartidas para validaciÃ³n y nombres de archivo.
      *
      * @param  array<string, mixed>  $ctx
      * @return array{year_id: int, tutorSchedule: object, student: object|null, period: object|null, gradeName: string}
@@ -1538,7 +1562,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
 
         $student = null;
         if (isset($ctx['student_id'])) {
@@ -1580,10 +1604,10 @@ class GradebookPdfService
             ->with('grade', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontró el horario.'));
+        abort_if(! $schedule, 404, __('No se encontrÃ³ el horario.'));
 
         $period = isset($ctx['trimester_id']) ? AcademicPeriod::find($ctx['trimester_id']) : null;
-        abort_if($period && $period->is_supletorio, 404, __('No se encontró el trimestre.'));
+        abort_if($period && $period->is_supletorio, 404, __('No se encontrÃ³ el trimestre.'));
 
         return [
             'year_id' => $yearId,
@@ -1597,14 +1621,14 @@ class GradebookPdfService
     {
         return ClassSchedule::where('teacher_id', $teacherId)
             ->where('year_id', $yearId)
-            ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompañamiento integral en el aula%'))
+            ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%AcompaÃ±amiento integral en el aula%'))
             ->with('grade.nivel.shift')
             ->first();
     }
 
     /**
      * Contexto base para los reportes por asignatura (formative/summative/
-     * qualitative): datos de cabecera más la lista de estudiantes del grado.
+     * qualitative): datos de cabecera mÃ¡s la lista de estudiantes del grado.
      *
      * @param  array<string, mixed>  $ctx
      * @return array<string, mixed>
@@ -1621,10 +1645,10 @@ class GradebookPdfService
             ->with('grade.nivel.shift', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontró el horario.'));
+        abort_if(! $schedule, 404, __('No se encontrÃ³ el horario.'));
 
         $period = AcademicPeriod::find($ctx['trimester_id'] ?? 0);
-        abort_if(! $period || $period->is_supletorio, 404, __('No se encontró el trimestre.'));
+        abort_if(! $period || $period->is_supletorio, 404, __('No se encontrÃ³ el trimestre.'));
 
         $studentQuery = Student::whereHas('enrollments', fn ($q) => $q->active()->where('grade_id', $ctx['grade_id'])->where('year_id', $yearId))
             ->with('user')
@@ -1734,7 +1758,7 @@ class GradebookPdfService
                 }
             }
 
-            $letter = $qualitative->calculateAverageFromValues($type, $values) ?? '—';
+            $letter = $qualitative->calculateAverageFromValues($type, $values) ?? 'â€”';
             $obsKey = null;
 
             if ($type !== 'reading_promotion') {
@@ -1795,7 +1819,7 @@ class GradebookPdfService
     }
 
     /**
-     * Render con las mismas opciones de página que el controlador previo.
+     * Render con las mismas opciones de pÃ¡gina que el controlador previo.
      */
     protected function renderPdf(string $view, array $data, string $paper, string $orientation): string
     {
@@ -1812,3 +1836,4 @@ class GradebookPdfService
         return $pdf->output();
     }
 }
+
