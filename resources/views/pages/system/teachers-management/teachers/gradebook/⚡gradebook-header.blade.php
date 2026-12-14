@@ -132,6 +132,15 @@
                                      title="{{ __('Imprimir notas formativas') }}">
                             {{ __('Imprimir Formativas') }}
                         </flux:button>
+                        <flux:button size="sm" variant="filled" color="green" icon="document-arrow-down"
+                                     href="{{ route('admin.summaries.gradebook.excel.formative', [
+                                         'subject_id' => $selectedSubjectId,
+                                         'grade_id' => $selectedGradeId,
+                                         'trimester_id' => $selectedTrimesterId,
+                                     ]) }}"
+                                     title="{{ __('Exportar notas formativas a Excel') }}">
+                            {{ __('Exportar Formativas') }}
+                        </flux:button>
                         @if($formativeCompliance && $formativeCompliance['minimum_required'] !== null && ! $formativeCompliance['compliant'])
                             <flux:button size="sm" variant="filled" color="emerald" icon="printer" disabled
                                          title="{{ __('Completa los insumos formativos mínimos para habilitar este reporte.') }}">
@@ -147,6 +156,15 @@
                                          target="_blank"
                                          title="{{ __('Imprimir notas sumativas') }}">
                                 {{ __('Imprimir Sumativas') }}
+                            </flux:button>
+                            <flux:button size="sm" variant="filled" color="green" icon="document-arrow-down"
+                                         href="{{ route('admin.summaries.gradebook.excel.summative', [
+                                             'subject_id' => $selectedSubjectId,
+                                             'grade_id' => $selectedGradeId,
+                                             'trimester_id' => $selectedTrimesterId,
+                                         ]) }}"
+                                         title="{{ __('Exportar notas sumativas a Excel') }}">
+                                {{ __('Exportar Sumativas') }}
                             </flux:button>
                         @endif
                     </div>

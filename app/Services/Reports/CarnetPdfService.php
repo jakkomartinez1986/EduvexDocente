@@ -36,7 +36,7 @@ class CarnetPdfService
 
         $tutorSchedule = ClassSchedule::where('teacher_id', $teacherId)
             ->where('year_id', $yearId)
-            ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompañamiento integral en el aula%'))
+            ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompa%amiento integral en el aula%'))
             ->with('grade.nivel.shift')
             ->first();
 
@@ -186,7 +186,7 @@ class CarnetPdfService
 
         $tutorSchedule = ClassSchedule::where('teacher_id', $teacherId)
             ->where('year_id', $yearId)
-            ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompañamiento integral en el aula%'))
+            ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompa%amiento integral en el aula%'))
             ->with('grade')
             ->first();
 
