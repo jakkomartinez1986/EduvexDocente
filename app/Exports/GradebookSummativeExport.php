@@ -331,21 +331,21 @@ class GradebookSummativeExport implements FromArray, WithColumnWidths, WithDrawi
     {
         $scheme = $this->data['gradingScheme'] ?? null;
 
-        return (float) ($scheme?->formative_percentage ?? 70);
+        return (float) ($scheme->formative_percentage ?? 70);
     }
 
     private function examPct(): float
     {
         $scheme = $this->data['gradingScheme'] ?? null;
 
-        return (float) ($scheme?->exam_percentage ?? 20);
+        return (float) ($scheme->exam_percentage ?? 20);
     }
 
     private function projectPct(): float
     {
         $scheme = $this->data['gradingScheme'] ?? null;
 
-        return (float) ($scheme?->project_percentage ?? 10);
+        return (float) ($scheme->project_percentage ?? 10);
     }
 
     private function sumativaPct(): float
