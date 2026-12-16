@@ -635,7 +635,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             return;
         }
 
-        $detected = app(ReinforcementAlertService::class)->detectLowPerformanceStudents($gradeId, $subjectId, (int) $this->yearId, $trimesterId, (float) ($this->reinforcementForm['threshold'] ?? 7.0));
+        $detected = collect(app(ReinforcementAlertService::class)->detectLowPerformanceStudents($gradeId, $subjectId, (int) $this->yearId, $trimesterId, (float) ($this->reinforcementForm['threshold'] ?? 7.0)));
         $this->reinforcementCandidates = $detected->all();
         $this->reinforcementSelected = $detected->pluck('student_id')->map(fn ($id) => (int) $id)->all();
         if ($this->reinforcementCandidates === []) {
