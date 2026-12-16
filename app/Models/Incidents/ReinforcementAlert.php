@@ -7,6 +7,7 @@ use App\Models\Setting\EducationalSettings\Grade;
 use App\Models\Setting\EducationalSettings\Subject;
 use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\Setting\YearSettings\ScolarYear;
+use Database\Factories\Incidents\ReinforcementAlertFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 ])]
 class ReinforcementAlert extends Model
 {
+    /** @use HasFactory<ReinforcementAlertFactory> */
     use HasFactory;
 
     protected function casts(): array
@@ -38,36 +40,57 @@ class ReinforcementAlert extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Grade, $this>
+     */
     public function grade(): BelongsTo
     {
         return $this->belongsTo(Grade::class);
     }
 
+    /**
+     * @return BelongsTo<Subject, $this>
+     */
     public function subject(): BelongsTo
     {
         return $this->belongsTo(Subject::class);
     }
 
+    /**
+     * @return BelongsTo<ScolarYear, $this>
+     */
     public function year(): BelongsTo
     {
         return $this->belongsTo(ScolarYear::class, 'year_id');
     }
 
+    /**
+     * @return BelongsTo<AcademicPeriod, $this>
+     */
     public function trimester(): BelongsTo
     {
         return $this->belongsTo(AcademicPeriod::class, 'trimester_id');
     }
 
+    /**
+     * @return BelongsTo<Teacher, $this>
+     */
     public function teacher(): BelongsTo
     {
         return $this->belongsTo(Teacher::class);
     }
 
+    /**
+     * @return HasMany<ReinforcementAlertStudent, $this>
+     */
     public function students(): HasMany
     {
         return $this->hasMany(ReinforcementAlertStudent::class);
     }
 
+    /**
+     * @return HasManyThrough<IncidentIntervention, ReinforcementAlertStudent, $this>
+     */
     public function interventions(): HasManyThrough
     {
         return $this->hasManyThrough(
