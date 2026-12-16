@@ -5,6 +5,7 @@ namespace App\Models\Identity\Intake;
 use App\Models\Setting\EducationalSettings\Grade;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\User;
+use Database\Factories\Identity\Intake\StudentIntakeLinkFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,6 +27,8 @@ use Illuminate\Support\Carbon;
  * @property bool $is_revoked
  * @property int|null $created_by
  * @property Carbon|null $last_used_at
+ *
+ * @use HasFactory<StudentIntakeLinkFactory>
  */
 #[Fillable([
     'grade_id', 'year_id', 'type', 'token_hash', 'expires_at',
@@ -33,6 +36,7 @@ use Illuminate\Support\Carbon;
 ])]
 class StudentIntakeLink extends Model
 {
+    /** @use HasFactory<StudentIntakeLinkFactory> */
     use HasFactory;
 
     protected function casts(): array
@@ -49,21 +53,33 @@ class StudentIntakeLink extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<Grade, $this>
+     */
     public function grade(): BelongsTo
     {
         return $this->belongsTo(Grade::class);
     }
 
+    /**
+     * @return BelongsTo<ScolarYear, $this>
+     */
     public function year(): BelongsTo
     {
         return $this->belongsTo(ScolarYear::class, 'year_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /**
+     * @return HasMany<StudentIntakeSubmission, $this>
+     */
     public function submissions(): HasMany
     {
         return $this->hasMany(StudentIntakeSubmission::class);
@@ -86,6 +102,9 @@ class StudentIntakeLink extends Model
         return true;
     }
 
+    /**
+     * @param  Builder<self>  $query
+     */
     #[Scope]
     protected function usable(Builder $query): void
     {

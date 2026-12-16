@@ -12,7 +12,6 @@ use App\Models\Incidents\ReinforcementAlertStudent;
 use App\Models\StudentManagement\Academics\AcademicNotification;
 use App\Services\Academic\GradeCalculationService;
 use App\Services\Academic\QualitativeGradeService;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class ReinforcementAlertService
@@ -23,21 +22,23 @@ class ReinforcementAlertService
     ) {}
 
     /**
-     * @return Collection<int, array{student_id:int,name:string,average:float|null,detected_label:string|null}>
+     * @return list<array{student_id:int,name:string,average:float|null,detected_label:string|null}>
      */
-    public function detectLowPerformanceStudents(int $gradeId, int $subjectId, int $yearId, int $trimesterId, float $threshold = 7.0): Collection
+    public function detectLowPerformanceStudents(int $gradeId, int $subjectId, int $yearId, int $trimesterId, float $threshold = 7.0): array
     {
         $type = $this->qualitative->getQualitativeType($subjectId);
 
-        return $type !== ''
-            ? $this->detectQualitativeLowPerformance($gradeId, $subjectId, $yearId, $trimesterId, $type)
-            : $this->detectNumericLowPerformance($gradeId, $subjectId, $yearId, $trimesterId, $threshold);
+        if ($type !== '') {
+            return $this->detectQualitativeLowPerformance($gradeId, $subjectId, $yearId, $trimesterId, $type);
+        }
+
+        return $this->detectNumericLowPerformance($gradeId, $subjectId, $yearId, $trimesterId, $threshold);
     }
 
     /**
-     * @return Collection<int, array{student_id:int,name:string,average:float|null,detected_label:string|null}>
+     * @return list<array{student_id:int,name:string,average:float|null,detected_label:string|null}>
      */
-    private function detectNumericLowPerformance(int $gradeId, int $subjectId, int $yearId, int $trimesterId, float $threshold): Collection
+    private function detectNumericLowPerformance(int $gradeId, int $subjectId, int $yearId, int $trimesterId, float $threshold): array
     {
         $students = Student::query()
             ->whereHas('enrollments', fn ($q) => $q->where('grade_id', $gradeId)->where('year_id', $yearId)->where('status', 'active'))
@@ -45,8 +46,11 @@ class ReinforcementAlertService
             ->orderBy('id')
             ->get();
 
+        /** @var list<array{student_id:int,name:string,average:float|null,detected_label:string|null}> $rows */
+        $rows = [];
+
         if ($students->isEmpty()) {
-            return collect();
+            return $rows;
         }
 
         $blocks = AssessmentBlock::query()
@@ -58,31 +62,25 @@ class ReinforcementAlertService
             ->get();
 
         if ($blocks->isEmpty()) {
-            return collect();
+            return $rows;
         }
 
-        return $students
-            ->map(function (Student $student) use ($blocks, $threshold): ?array {
-                $average = $this->calculator->trimesterFormativeAverage($blocks, $student->id);
-                if ($average === null || $average >= $threshold) {
-                    return null;
-                }
+        foreach ($students as $student) {
+            $average = $this->calculator->trimesterFormativeAverage($blocks, $student->id);
+            if ($average === null || $average >= $threshold) {
+                continue;
+            }
 
-                return [
-                    'student_id' => $student->id,
-                    'name' => trim(($student->user?->lastname ?? '').' '.($student->user?->name ?? '')),
-                    'average' => $average,
-                    'detected_label' => null,
-                ];
-            })
-            ->filter()
-            ->values();
+            $rows[] = $this->detectionRow($student, (float) $average, null);
+        }
+
+        return $rows;
     }
 
     /**
-     * @return Collection<int, array{student_id:int,name:string,average:float|null,detected_label:string|null}>
+     * @return list<array{student_id:int,name:string,average:float|null,detected_label:string|null}>
      */
-    private function detectQualitativeLowPerformance(int $gradeId, int $subjectId, int $yearId, int $trimesterId, string $type): Collection
+    private function detectQualitativeLowPerformance(int $gradeId, int $subjectId, int $yearId, int $trimesterId, string $type): array
     {
         $students = Student::query()
             ->whereHas('enrollments', fn ($q) => $q->where('grade_id', $gradeId)->where('year_id', $yearId)->where('status', 'active'))
@@ -90,39 +88,51 @@ class ReinforcementAlertService
             ->orderBy('id')
             ->get();
 
+        /** @var list<array{student_id:int,name:string,average:float|null,detected_label:string|null}> $rows */
+        $rows = [];
+
         if ($students->isEmpty()) {
-            return collect();
+            return $rows;
         }
 
-        $indicators = $this->qualitative->loadIndicators($type, $gradeId);
+        /** @var array<int, array{id:int}> $indicators */
+        $indicators = array_values(array_map(static fn (array $row): array => ['id' => (int) ($row['id'] ?? 0)], $this->qualitative->loadIndicators($type, $gradeId)));
         if ($indicators === []) {
-            return collect();
+            return $rows;
         }
 
         $studentIds = $students->pluck('id')->map(fn ($id) => (int) $id)->all();
         $grades = $this->qualitative->loadGrades($type, $yearId, $subjectId, $gradeId, $trimesterId, $studentIds, $indicators);
 
-        return $students
-            ->map(function (Student $student) use ($grades, $indicators, $type): ?array {
-                $letter = $this->qualitative->calculateAverage($student->id, $type, $indicators, $grades);
-                if (! is_string($letter) || ! $this->isLowQualitativeLabel($letter)) {
-                    return null;
-                }
+        foreach ($students as $student) {
+            $letter = $this->qualitative->calculateAverage($student->id, $type, $indicators, $grades);
+            if (! is_string($letter) || ! $this->isLowQualitativeLabel($letter)) {
+                continue;
+            }
 
-                return [
-                    'student_id' => $student->id,
-                    'name' => trim(($student->user?->lastname ?? '').' '.($student->user?->name ?? '')),
-                    'average' => null,
-                    'detected_label' => $letter,
-                ];
-            })
-            ->filter()
-            ->values();
+            $rows[] = $this->detectionRow($student, null, $letter);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return array{student_id:int,name:string,average:float|null,detected_label:string|null}
+     */
+    private function detectionRow(Student $student, ?float $average, ?string $detectedLabel): array
+    {
+        $user = $student->user;
+
+        return [
+            'student_id' => (int) $student->id,
+            'name' => trim((string) ($user->lastname ?? '').' '.(string) ($user->name ?? '')),
+            'average' => $average,
+            'detected_label' => $detectedLabel,
+        ];
     }
 
     private function isLowQualitativeLabel(string $label): bool
     {
-        // NE (No Evaluado) no dispara alerta automática.
         return $label === 'B-';
     }
 
@@ -144,7 +154,7 @@ class ReinforcementAlertService
 
                 $intervention = IncidentIntervention::create([
                     'type' => 'academico',
-                    'action_type' => 'Refuerzo académico',
+                    'action_type' => 'Refuerzo academico',
                     'student_id' => $studentId,
                     'teacher_id' => $alert->teacher_id,
                     'grade_id' => $alert->grade_id,
@@ -152,7 +162,7 @@ class ReinforcementAlertService
                     'year_id' => $alert->year_id,
                     'trimester_id' => $alert->trimester_id,
                     'date' => now()->toDateString(),
-                    'description' => $alert->description ?: 'Alerta temprana por bajo rendimiento y plan de refuerzo académico.',
+                    'description' => $alert->description ?: 'Alerta temprana por bajo rendimiento y plan de refuerzo academico.',
                     'status' => 'pending',
                 ]);
 
@@ -165,7 +175,7 @@ class ReinforcementAlertService
                     'teacher_id' => $alert->teacher_id,
                     'year_id' => $alert->year_id,
                     'trimester_id' => $alert->trimester_id,
-                    'message' => 'Se registra alerta temprana por bajo rendimiento y plan de refuerzo académico.',
+                    'message' => 'Se registra alerta temprana por bajo rendimiento y plan de refuerzo academico.',
                     'motives' => $alert->situations ?? [],
                     'observation' => $alert->description,
                     'generated_date' => now()->toDateString(),
@@ -208,7 +218,7 @@ class ReinforcementAlertService
             'year_id' => $alert->year_id,
             'trimester_id' => $alert->trimester_id,
             'date' => now()->toDateString(),
-            'conclusion' => $alert->description ?: 'Alerta temprana por bajo rendimiento. Se define plan de refuerzo académico y seguimiento.',
+            'conclusion' => $alert->description ?: 'Alerta temprana por bajo rendimiento. Se define plan de refuerzo academico y seguimiento.',
             'status' => 'draft',
         ]);
     }
@@ -230,7 +240,7 @@ class ReinforcementAlertService
             'year_id' => $alert->year_id,
             'trimester_id' => $alert->trimester_id,
             'date' => now()->toDateString(),
-            'commitments' => $alert->description ?: 'Cumplir el plan de refuerzo académico y asistir a las actividades de nivelación programadas.',
+            'commitments' => $alert->description ?: 'Cumplir el plan de refuerzo academico y asistir a las actividades de nivelacion programadas.',
             'status' => 'draft',
         ]);
     }

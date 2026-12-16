@@ -20,6 +20,12 @@ use Illuminate\Validation\ValidationException;
 
 class StudentIntakeService
 {
+    /**
+     * @return array{link: StudentIntakeLink, token: string}
+     */
+    /**
+     * @return array{link: StudentIntakeLink, token: string}
+     */
     public function createLink(int $gradeId, int $yearId, string $type, ?int $createdBy = null, ?CarbonInterface $expiresAt = null, ?int $maxUses = null): array
     {
         $plainToken = Str::random(48);
@@ -70,6 +76,9 @@ class StudentIntakeService
         return $link->fresh();
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     */
     public function submitStudent(StudentIntakeLink $link, array $input, ?string $ip = null): StudentIntakeSubmission
     {
         $this->assertLinkUsable($link);
@@ -107,6 +116,9 @@ class StudentIntakeService
         return $submission;
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     */
     public function submitRepresentative(StudentIntakeLink $link, array $input, ?string $ip = null): StudentIntakeSubmission
     {
         $this->assertLinkUsable($link);
@@ -210,7 +222,10 @@ class StudentIntakeService
     {
         $payload = $submission->payload;
         $student = $submission->matched_student_id ? Student::query()->find($submission->matched_student_id) : null;
-        $user = $student?->user ?? User::query()->where('dni', $payload['dni'])->first();
+        $user = ($student !== null ? $student->user : null) ?? User::query()->where('dni', $payload['dni'])->first();
+        if ($student !== null && $student->user === null && $user instanceof User) {
+            // matched by dni fallback
+        }
 
         if ($user) {
             $this->assertUserNotConflicting($user, $payload['dni']);
@@ -350,7 +365,7 @@ class StudentIntakeService
     private function upsertEnrollment(int $studentId, int $gradeId, int $yearId): void
     {
         $year = ScolarYear::query()->find($yearId);
-        $academicYear = $year?->year_name ?? (string) now()->year;
+        $academicYear = $year->year_name ?? (string) now()->year;
 
         StudentEnrollment::updateOrCreate(
             [
@@ -402,6 +417,10 @@ class StudentIntakeService
         }
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
     private function normalizeStudentPayload(array $input): array
     {
         return [
@@ -419,6 +438,10 @@ class StudentIntakeService
         ];
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
     private function normalizeRepresentativePayload(array $input): array
     {
         return [
@@ -458,6 +481,9 @@ class StudentIntakeService
         }
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
     private function validateStudentPayload(array $payload, StudentIntakeLink $link): void
     {
         $existingUserId = $this->existingUserIdForDni($payload['dni']);
@@ -494,6 +520,9 @@ class StudentIntakeService
         }
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
     private function validateRepresentativePayload(array $payload, StudentIntakeLink $link): void
     {
         $existingUserId = $this->existingUserIdForDni($payload['dni']);
@@ -537,6 +566,10 @@ class StudentIntakeService
         }
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, array{from:mixed,to:mixed}>
+     */
     private function studentDiff(Student $student, array $payload): array
     {
         $student->loadMissing('user');
@@ -565,17 +598,21 @@ class StudentIntakeService
         return $diff;
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, array{from:mixed,to:mixed}>
+     */
     private function representativeDiff(Representative $representative, array $payload): array
     {
         $representative->loadMissing('user');
         $user = $representative->user;
         $fields = [
-            'name' => $user?->name,
-            'lastname' => $user?->lastname,
-            'email' => $user?->email,
-            'phone' => $user?->phone,
-            'cellphone' => $user?->cellphone,
-            'address' => $user?->address,
+            'name' => $user instanceof User ? $user->name : null,
+            'lastname' => $user instanceof User ? $user->lastname : null,
+            'email' => $user instanceof User ? $user->email : null,
+            'phone' => $user instanceof User ? $user->phone : null,
+            'cellphone' => $user instanceof User ? $user->cellphone : null,
+            'address' => $user instanceof User ? $user->address : null,
             'relationship' => $representative->relationship,
             'occupation' => $representative->occupation,
             'work_phone' => $representative->work_phone,
@@ -594,8 +631,10 @@ class StudentIntakeService
 
     private function provisionalEmail(string $name, string $lastname, string $dni, string $role): string
     {
-        $firstName = Str::slug(Str::lower(trim(explode(' ', $name)[0] ?? 'user')));
-        $lastName = Str::slug(Str::lower(trim(explode(' ', $lastname)[0] ?? 'user')));
+        $nameParts = preg_split('/\s+/', trim($name)) ?: [];
+        $lastParts = preg_split('/\s+/', trim($lastname)) ?: [];
+        $firstName = Str::slug(Str::lower((string) ($nameParts[0] ?? 'user')));
+        $lastName = Str::slug(Str::lower((string) ($lastParts[0] ?? 'user')));
         $suffix = Str::lower($dni !== '' ? $dni : Str::random(6));
 
         return $firstName.'.'.$lastName.'.'.$suffix.'@educaplus'.$role.'.edu.ec';
