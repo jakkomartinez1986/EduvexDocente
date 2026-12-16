@@ -56,8 +56,8 @@ it('detects students below formative threshold and creates per-student alert rec
     $atRisk = $service->detectLowPerformanceStudents($grade->id, $subject->id, $year->id, $trimester->id, 7.0);
 
     expect($atRisk)->toHaveCount(1)
-        ->and($atRisk->first()['student_id'])->toBe($low->id)
-        ->and($atRisk->first()['average'])->toBe(5.5);
+        ->and($atRisk[0]['student_id'])->toBe($low->id)
+        ->and($atRisk[0]['average'])->toBe(5.5);
 
     $alert = $service->createAlert([
         'grade_id' => $grade->id,
@@ -67,7 +67,7 @@ it('detects students below formative threshold and creates per-student alert rec
         'teacher_id' => $teacher->id,
         'situations' => ['Bajo rendimiento académico'],
         'description' => 'Refuerzo por bajo rendimiento',
-    ], $atRisk->map(fn ($row) => ['student_id' => $row['student_id'], 'detected_average' => $row['average']])->all());
+    ], array_map(fn (array $row): array => ['student_id' => $row['student_id'], 'detected_average' => $row['average']], $atRisk));
 
     expect($alert->type)->toBe('individual')
         ->and($alert->students)->toHaveCount(1);
