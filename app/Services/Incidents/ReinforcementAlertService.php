@@ -95,13 +95,15 @@ class ReinforcementAlertService
             return $rows;
         }
 
-        /** @var array<int, array{id:int}> $indicators */
-        $indicators = array_values(array_map(static fn (array $row): array => ['id' => (int) ($row['id'] ?? 0)], $this->qualitative->loadIndicators($type, $gradeId)));
+        $indicators = array_values(array_map(
+            static fn (array $row): array => ['id' => (int) ($row['id'] ?? 0)],
+            $this->qualitative->loadIndicators($type, $gradeId),
+        ));
         if ($indicators === []) {
             return $rows;
         }
 
-        $studentIds = $students->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $studentIds = $students->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
         $grades = $this->qualitative->loadGrades($type, $yearId, $subjectId, $gradeId, $trimesterId, $studentIds, $indicators);
 
         foreach ($students as $student) {
@@ -154,7 +156,7 @@ class ReinforcementAlertService
 
                 $intervention = IncidentIntervention::create([
                     'type' => 'academico',
-                    'action_type' => 'Refuerzo academico',
+                    'action_type' => 'Refuerzo académico',
                     'student_id' => $studentId,
                     'teacher_id' => $alert->teacher_id,
                     'grade_id' => $alert->grade_id,
@@ -162,7 +164,7 @@ class ReinforcementAlertService
                     'year_id' => $alert->year_id,
                     'trimester_id' => $alert->trimester_id,
                     'date' => now()->toDateString(),
-                    'description' => $alert->description ?: 'Alerta temprana por bajo rendimiento y plan de refuerzo academico.',
+                    'description' => $alert->description ?: 'Alerta temprana por bajo rendimiento y plan de refuerzo académico.',
                     'status' => 'pending',
                 ]);
 
@@ -175,7 +177,7 @@ class ReinforcementAlertService
                     'teacher_id' => $alert->teacher_id,
                     'year_id' => $alert->year_id,
                     'trimester_id' => $alert->trimester_id,
-                    'message' => 'Se registra alerta temprana por bajo rendimiento y plan de refuerzo academico.',
+                    'message' => 'Se registra alerta temprana por bajo rendimiento y plan de refuerzo académico.',
                     'motives' => $alert->situations ?? [],
                     'observation' => $alert->description,
                     'generated_date' => now()->toDateString(),
@@ -218,7 +220,7 @@ class ReinforcementAlertService
             'year_id' => $alert->year_id,
             'trimester_id' => $alert->trimester_id,
             'date' => now()->toDateString(),
-            'conclusion' => $alert->description ?: 'Alerta temprana por bajo rendimiento. Se define plan de refuerzo academico y seguimiento.',
+            'conclusion' => $alert->description ?: 'Alerta temprana por bajo rendimiento. Se define plan de refuerzo académico y seguimiento.',
             'status' => 'draft',
         ]);
     }
@@ -240,7 +242,7 @@ class ReinforcementAlertService
             'year_id' => $alert->year_id,
             'trimester_id' => $alert->trimester_id,
             'date' => now()->toDateString(),
-            'commitments' => $alert->description ?: 'Cumplir el plan de refuerzo academico y asistir a las actividades de nivelacion programadas.',
+            'commitments' => $alert->description ?: 'Cumplir el plan de refuerzo académico y asistir a las actividades de nivelación programadas.',
             'status' => 'draft',
         ]);
     }
