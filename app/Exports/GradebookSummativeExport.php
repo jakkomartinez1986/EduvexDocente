@@ -36,6 +36,8 @@ class GradebookSummativeExport implements FromArray, WithColumnWidths, WithDrawi
     /** @var array<string, mixed> */
     private array $data;
 
+    private bool $includeComponents;
+
     /** @var Collection<int, Student> */
     private Collection $students;
 
@@ -55,9 +57,10 @@ class GradebookSummativeExport implements FromArray, WithColumnWidths, WithDrawi
     /**
      * @param  array<string, mixed>  $data
      */
-    public function __construct(array $data)
+    public function __construct(array $data, bool $includeComponents = false)
     {
         $this->data = $data;
+        $this->includeComponents = $includeComponents;
 
         /** @var Collection<int, Student> $students */
         $students = $data['students'] instanceof Collection ? $data['students'] : new Collection;
@@ -70,7 +73,7 @@ class GradebookSummativeExport implements FromArray, WithColumnWidths, WithDrawi
 
     public function array(): array
     {
-        $lastColumn = 7;
+        $lastColumn = $this->includeComponents ? 9 : 7;
         $rows = [
             [$this->schoolName()],
             [$this->schoolLocation()],
@@ -110,6 +113,10 @@ class GradebookSummativeExport implements FromArray, WithColumnWidths, WithDrawi
 
     public function columnWidths(): array
     {
+        if ($this->includeComponents) {
+            return ['A' => 6, 'B' => 38, 'C' => 14, 'D' => 12, 'E' => 12, 'F' => 14, 'G' => 10, 'H' => 10, 'I' => 28];
+        }
+
         return ['A' => 6, 'B' => 38, 'C' => 14, 'D' => 14, 'E' => 10, 'F' => 10, 'G' => 28];
     }
 
@@ -119,7 +126,7 @@ class GradebookSummativeExport implements FromArray, WithColumnWidths, WithDrawi
     public function drawings(): array
     {
         $drawings = [];
-        $lastColumn = 'G';
+        $lastColumn = $this->includeComponents ? 'I' : 'G';
 
         $reportLogo = $this->localImagePath($this->school?->report_logo_path);
         if ($reportLogo !== null) {
@@ -165,8 +172,12 @@ class GradebookSummativeExport implements FromArray, WithColumnWidths, WithDrawi
 
     private function styleSheet(Worksheet $sheet): void
     {
-        $lastColumn = 'G';
+        $lastColumn = $this->includeComponents ? 'I' : 'G';
+        $observationColumn = $this->includeComponents ? 'I' : 'G';
         $lastDataRow = self::DATA_START_ROW + $this->students->count() - 1;
+        $emphasizedColumns = $this->includeComponents
+            ? 'G'.self::DATA_START_ROW.":H{$lastDataRow}"
+            : 'E'.self::DATA_START_ROW.":F{$lastDataRow}";
 
         foreach ([1, 2, 3, 4, 5, 6] as $row) {
             $sheet->mergeCells("A{$row}:{$lastColumn}{$row}");
@@ -202,9 +213,9 @@ class GradebookSummativeExport implements FromArray, WithColumnWidths, WithDrawi
             ]);
             $sheet->getStyle('B'.self::DATA_START_ROW.":B{$lastDataRow}")
                 ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
-            $sheet->getStyle('G'.self::DATA_START_ROW.":G{$lastDataRow}")
+            $sheet->getStyle($observationColumn.self::DATA_START_ROW.":{$observationColumn}{$lastDataRow}")
                 ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
-            $sheet->getStyle('E'.self::DATA_START_ROW.":F{$lastDataRow}")->getFont()->setBold(true);
+            $sheet->getStyle($emphasizedColumns)->getFont()->setBold(true);
         }
 
         if ($this->signatureRow > 0) {
@@ -237,6 +248,20 @@ class GradebookSummativeExport implements FromArray, WithColumnWidths, WithDrawi
      */
     private function headerRow(): array
     {
+        if ($this->includeComponents) {
+            return [
+                $this->trans('N°'),
+                $this->trans('Estudiante'),
+                $this->trans('FORMATIVA').' '.$this->formativePct().'%',
+                $this->trans('EXAMEN'),
+                $this->trans('PROYECTO'),
+                $this->trans('SUMATIVA').' '.$this->sumativaPct().'%',
+                $this->trans('NOTA'),
+                $this->trans('CUALIT.'),
+                $this->trans('OBSERVACIÓN'),
+            ];
+        }
+
         return [
             $this->trans('N°'),
             $this->trans('Estudiante'),
@@ -312,6 +337,22 @@ class GradebookSummativeExport implements FromArray, WithColumnWidths, WithDrawi
             }
 
             $showNota = $total !== null && $missing === [];
+
+            if ($this->includeComponents) {
+                $rows[] = [
+                    $index++,
+                    $this->studentName($student),
+                    $formativeAvg !== null ? round($formativeWeighted, 2) : null,
+                    $examGrade !== null ? (float) $examGrade : null,
+                    $projectGrade !== null ? (float) $projectGrade : null,
+                    $examGrade !== null || $projectGrade !== null ? round($sumativaWeighted, 2) : null,
+                    $showNota ? $total : null,
+                    $qualitative,
+                    $missing === [] ? null : implode(', ', $missing),
+                ];
+
+                continue;
+            }
 
             $rows[] = [
                 $index++,

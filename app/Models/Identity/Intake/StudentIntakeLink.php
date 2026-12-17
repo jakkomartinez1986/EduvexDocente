@@ -102,6 +102,13 @@ class StudentIntakeLink extends Model
         return true;
     }
 
+    public function canBeReactivated(): bool
+    {
+        return $this->is_revoked
+            && (! $this->expires_at || $this->expires_at->isFuture())
+            && ($this->max_uses === null || $this->uses_count < $this->max_uses);
+    }
+
     /**
      * @param  Builder<self>  $query
      */

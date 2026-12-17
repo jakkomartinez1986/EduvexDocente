@@ -12,6 +12,7 @@ use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\User;
+use App\Services\NavigationService;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -39,14 +40,38 @@ function intakeContext(): array
 it('allows teacher with schedule context to generate intake link', function (): void {
     $ctx = intakeContext();
 
-    Livewire::actingAs($ctx['teacher']->user)
+    $component = Livewire::actingAs($ctx['teacher']->user)
         ->test('pages::system.identity.intake.index')
         ->set('gradeId', $ctx['grade']->id)
         ->set('linkType', 'student')
         ->call('generateLink')
-        ->assertSet('generatedUrl', fn ($v) => is_string($v) && str_contains($v, '/intake/student/'));
+        ->assertSet('generatedUrl', fn ($v) => is_string($v) && str_contains($v, '/intake/student/'))
+        ->assertSee('<svg', false);
 
     expect(StudentIntakeLink::query()->where('grade_id', $ctx['grade']->id)->where('year_id', $ctx['year']->id)->count())->toBe(1);
+
+    $link = StudentIntakeLink::query()->latest('id')->firstOrFail();
+    $component->call('revokeLink', $link->id);
+
+    expect($link->fresh()->is_revoked)->toBeTrue()
+        ->and($link->fresh()->canBeReactivated())->toBeTrue();
+
+    $component->call('activateLink', $link->id);
+
+    expect($link->fresh()->is_revoked)->toBeFalse();
+});
+
+it('publishes the registration form in the admin menu', function (): void {
+    Role::query()->firstOrCreate(['name' => 'ADMIN', 'guard_name' => 'web'], ['description' => 'Admin']);
+    $admin = User::factory()->create();
+    $admin->assignRole('ADMIN');
+
+    $this->actingAs($admin);
+
+    $links = collect(app(NavigationService::class)->filteredGroups())
+        ->flatMap(fn (array $group): array => $group['links']);
+
+    expect($links->pluck('label'))->toContain('Compartir formulario de registro');
 });
 
 it('allows admin to approve a pending intake submission', function (): void {
