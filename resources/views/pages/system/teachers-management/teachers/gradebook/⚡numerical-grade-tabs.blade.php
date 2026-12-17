@@ -30,6 +30,7 @@
             </button>
         @endforeach
 
+        @if($this->isSumativaAvailable((int) $selectedTrimesterId))
         <button wire:click="$set('activeTab', 'sumativa')"
                 class="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition
                        {{ $activeTab === 'sumativa'
@@ -37,6 +38,7 @@
                            : 'bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-emerald-50 dark:hover:bg-zinc-700 border border-zinc-200 dark:border-zinc-700' }}">
             <span>{{ __('Sumativas') }}</span>
         </button>
+        @endif
         {{-- <button wire:click="$set('activeTab', 'supletorios')"
                 class="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition
                        {{ $activeTab === 'supletorios'

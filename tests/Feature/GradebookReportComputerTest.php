@@ -77,7 +77,7 @@ it('compute los agregados del reporte preservando la semántica de los reportes'
     $context = reportContext();
     $student = $context['students'][0];
 
-    // Esquema 80/14/6 del academicContext.
+    // Usa los porcentajes almacenados en el esquema 80/14/6 de esta prueba.
     $result = app(GradebookReportComputer::class)->classTrimesterAggregates(
         (int) $context['year']->id,
         (int) $context['subject']->id,
@@ -94,7 +94,7 @@ it('compute los agregados del reporte preservando la semántica de los reportes'
     expect($row['formative'])->toBe(7.0)
         ->and($row['exam'])->toBe(9.0)
         ->and($row['project'])->toBe(5.0)
-        // total = 7*0.80 + 9*0.14 + 5*0.06 = 5.6 + 1.26 + 0.3 = 7.16
+        // total = trunc(7*0.80,2) + trunc(9*0.14,2) + trunc(5*0.06,2) = 7.16
         ->and($row['total'])->toBe(7.16);
 });
 
