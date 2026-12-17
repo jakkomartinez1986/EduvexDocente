@@ -55,6 +55,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::prefix('excel')->name('excel.')->group(function () {
             Route::get('/formative', [GradebookExcelController::class, 'formative'])->name('formative');
             Route::get('/summative', [GradebookExcelController::class, 'summative'])->name('summative');
+            Route::get('/all-summative', [GradebookExcelController::class, 'allSummative'])->name('all-summative');
         });
     });
 

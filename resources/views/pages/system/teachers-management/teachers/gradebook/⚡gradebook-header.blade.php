@@ -163,6 +163,15 @@
                                                      title="{{ __('Exportar notas sumativas a Excel') }}">
                                             {{ __('Excel') }}
                                         </flux:button>
+                                        <flux:button size="sm" variant="filled" color="blue" icon="document-arrow-down" class="w-full justify-center"
+                                                     href="{{ route('admin.summaries.gradebook.excel.all-summative', [
+                                                         'subject_id' => $selectedSubjectId,
+                                                         'grade_id' => $selectedGradeId,
+                                                         'trimester_id' => $selectedTrimesterId,
+                                                     ]) }}"
+                                                     title="{{ __('Exportar todas las sumativas a Excel') }}">
+                                            {{ __('Todas las sumativas') }}
+                                        </flux:button>
                                     @endif
                                 </div>
                             </div>
