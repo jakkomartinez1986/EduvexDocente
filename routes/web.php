@@ -14,3 +14,8 @@ $webDir = __DIR__.'/web';
 foreach (glob($webDir.'/*/*.php') as $routeFile) {
     require $routeFile;
 }
+
+Route::middleware('throttle:20,1')->group(function (): void {
+    Route::livewire('intake/student/{token}', 'pages::public.intake.student')->name('public.intake.student');
+    Route::livewire('intake/representative/{token}', 'pages::public.intake.representative')->name('public.intake.representative');
+});

@@ -24,6 +24,7 @@ use App\Jobs\RecalculateCourseAverages;
 use App\Services\Academic\PdfReportCache;
 use App\Services\AcademicYearService;
 use App\Services\TeacherManagement\GradebookCache;
+use App\Services\Incidents\ReinforcementAlertService;
 use Flux\Flux;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -66,7 +67,11 @@ new #[Title('Libro de Calificaciones')] class extends Component {
     public array $qualitativeGrades = [];
     public string $qualitativeType = '';
     public array $savedGradeKeys = [];
-
+    public array $invalidGradeKeys = [];
+    public bool $showReinforcementAlertModal = false;
+    public array $reinforcementCandidates = [];
+    public array $reinforcementSelected = [];
+    public array $reinforcementForm = ['reinforcement_type' => 'Refuerzo académico', 'description' => '', 'threshold' => 7.0];
     public array $trimesterAggregates = [];
     protected bool $trimesterAggregatesLoaded = false;
 
@@ -123,6 +128,8 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             $this->qualitativeGrades = [];
             $this->qualitativeIndicators = [];
             $this->savedGradeKeys = [];
+        $this->invalidGradeKeys = [];
+        $this->invalidGradeKeys = [];
         }
     }
 
@@ -618,6 +625,62 @@ new #[Title('Libro de Calificaciones')] class extends Component {
         $this->blockForm = ['name' => '', 'description' => '', 'internal_percentage' => null, 'order' => 0];
         $this->resetValidation();
     }
+    public function openReinforcementAlertModal(): void
+    {
+        $subjectId = $this->selectedSubjectId ? (int) $this->selectedSubjectId : null;
+        $gradeId = $this->selectedGradeId ? (int) $this->selectedGradeId : null;
+        $trimesterId = ($this->selectedTrimesterId && (int) $this->selectedTrimesterId !== self::SUPLETORIO_MODE) ? (int) $this->selectedTrimesterId : null;
+        if (! $subjectId || ! $gradeId || ! $this->yearId || ! $trimesterId) {
+            Flux::toast(variant: 'danger', text: __('Seleccione grado, asignatura y trimestre para detectar alertas.'));
+            return;
+        }
+
+        $detected = collect(app(ReinforcementAlertService::class)->detectLowPerformanceStudents($gradeId, $subjectId, (int) $this->yearId, $trimesterId, (float) ($this->reinforcementForm['threshold'] ?? 7.0)));
+        $this->reinforcementCandidates = $detected->all();
+        $this->reinforcementSelected = $detected->pluck('student_id')->map(fn ($id) => (int) $id)->all();
+        if ($this->reinforcementCandidates === []) {
+            Flux::toast(variant: 'warning', text: __('No se detectaron estudiantes bajo el umbral.'));
+            return;
+        }
+        $this->showReinforcementAlertModal = true;
+    }
+
+    public function saveReinforcementAlert(): void
+    {
+        $teacherId = auth()->user()->teacher?->id;
+        $subjectId = $this->selectedSubjectId ? (int) $this->selectedSubjectId : null;
+        $gradeId = $this->selectedGradeId ? (int) $this->selectedGradeId : null;
+        $trimesterId = ($this->selectedTrimesterId && (int) $this->selectedTrimesterId !== self::SUPLETORIO_MODE) ? (int) $this->selectedTrimesterId : null;
+        if (! $teacherId || ! $subjectId || ! $gradeId || ! $this->yearId || ! $trimesterId) {
+            Flux::toast(variant: 'danger', text: __('Falta contexto para crear la alerta.'));
+            return;
+        }
+        $selected = collect($this->reinforcementSelected)->map(fn ($id) => (int) $id)->filter()->unique()->values();
+        if ($selected->isEmpty()) {
+            Flux::toast(variant: 'danger', text: __('Seleccione al menos un estudiante.'));
+            return;
+        }
+        $students = collect($this->reinforcementCandidates)->whereIn('student_id', $selected->all())->map(fn ($row) => [
+            'student_id' => (int) $row['student_id'],
+            'detected_average' => $row['average'] ?? null,
+            'detected_label' => null,
+        ])->values()->all();
+
+        app(ReinforcementAlertService::class)->createAlert([
+            'grade_id' => $gradeId,
+            'subject_id' => $subjectId,
+            'year_id' => (int) $this->yearId,
+            'trimester_id' => $trimesterId,
+            'teacher_id' => $teacherId,
+            'situations' => ['Bajo rendimiento académico'],
+            'reinforcement_type' => $this->reinforcementForm['reinforcement_type'] ?? 'Refuerzo académico',
+            'description' => $this->reinforcementForm['description'] ?: null,
+            'start_date' => now()->toDateString(),
+        ], $students);
+
+        $this->showReinforcementAlertModal = false;
+        Flux::toast(variant: 'success', text: __('Alerta temprana/refuerzo registrada.'));
+    }
 
     public function openCreateActivity($blockId): void
     {
@@ -733,14 +796,22 @@ new #[Title('Libro de Calificaciones')] class extends Component {
     public function saveGrade($activityId, $studentId, $value): void
     {
         if (! $this->isGradingOpen()) {
-            Flux::toast(variant: 'danger', text: __('No se pueden guardar calificaciones. El período de calificación está cerrado.'));
+            Flux::toast(variant: 'danger', text: __('No se pueden guardar calificaciones. El periodo de calificacion esta cerrado.'));
             return;
         }
 
-        $grade = $value !== '' && $value !== null ? $value : null;
-        if ($grade !== null) {
-            $grade = min(max((float) $grade, 0), 10);
+        $key = $activityId.'_'.$studentId;
+        if ($value !== '' && $value !== null) {
+            if (! is_numeric($value) || (float) $value < 0 || (float) $value > 10) {
+                $this->invalidGradeKeys[$key] = true;
+                unset($this->savedGradeKeys[$key]);
+                Flux::toast(variant: 'danger', text: __('La nota debe estar entre 0 y 10. No se guardo.'));
+                return;
+            }
         }
+        unset($this->invalidGradeKeys[$key]);
+
+        $grade = $value !== '' && $value !== null ? round((float) $value, 2) : null;
 
         $activity = Activity::with('assessmentBlock')->find($activityId);
         $block = $activity?->assessmentBlock;
@@ -803,13 +874,20 @@ new #[Title('Libro de Calificaciones')] class extends Component {
     public function saveExamGrade($studentId, $value): void
     {
         if (!$this->isGradingOpen()) {
-            Flux::toast(variant: 'danger', text: __('No se pueden guardar calificaciones. El período de calificación está cerrado.'));
+            Flux::toast(variant: 'danger', text: __('No se pueden guardar calificaciones. El periodo de calificacion esta cerrado.'));
             return;
         }
-        $grade = $value !== '' ? $value : null;
-        if ($grade !== null) {
-            $grade = min(max((float) $grade, 0), 10);
+        $key = 'exam_'.(int) $studentId;
+        if ($value !== '' && $value !== null) {
+            if (! is_numeric($value) || (float) $value < 0 || (float) $value > 10) {
+                $this->invalidGradeKeys[$key] = true;
+                unset($this->savedGradeKeys[$key]);
+                Flux::toast(variant: 'danger', text: __('La nota debe estar entre 0 y 10. No se guardo.'));
+                return;
+            }
         }
+        unset($this->invalidGradeKeys[$key]);
+        $grade = $value !== '' && $value !== null ? round((float) $value, 2) : null;
         StudentExam::updateOrCreate(
             ['subject_id' => $this->selectedSubjectId, 'grade_id' => $this->selectedGradeId,
              'trimester_id' => $this->selectedTrimesterId, 'student_id' => $studentId, 'year_id' => $this->yearId],
@@ -829,13 +907,20 @@ new #[Title('Libro de Calificaciones')] class extends Component {
     public function saveProjectGrade($studentId, $value): void
     {
         if (!$this->isGradingOpen()) {
-            Flux::toast(variant: 'danger', text: __('No se pueden guardar calificaciones. El período de calificación está cerrado.'));
+            Flux::toast(variant: 'danger', text: __('No se pueden guardar calificaciones. El periodo de calificacion esta cerrado.'));
             return;
         }
-        $grade = $value !== '' ? $value : null;
-        if ($grade !== null) {
-            $grade = min(max((float) $grade, 0), 10);
+        $key = 'project_'.(int) $studentId;
+        if ($value !== '' && $value !== null) {
+            if (! is_numeric($value) || (float) $value < 0 || (float) $value > 10) {
+                $this->invalidGradeKeys[$key] = true;
+                unset($this->savedGradeKeys[$key]);
+                Flux::toast(variant: 'danger', text: __('La nota debe estar entre 0 y 10. No se guardo.'));
+                return;
+            }
         }
+        unset($this->invalidGradeKeys[$key]);
+        $grade = $value !== '' && $value !== null ? round((float) $value, 2) : null;
         StudentProject::updateOrCreate(
             ['subject_id' => $this->selectedSubjectId, 'grade_id' => $this->selectedGradeId,
              'trimester_id' => $this->selectedTrimesterId, 'student_id' => $studentId, 'year_id' => $this->yearId],
@@ -1104,6 +1189,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
         return $this->currentSchedule()['subject']['subject_name'] ?? '';
     }
 
+
     public function getFormativeCompliance(): ?array
     {
         if (! $this->selectedSubjectId || ! $this->selectedGradeId || ! $this->selectedTrimesterId || $this->selectedTrimesterId == self::SUPLETORIO_MODE || $this->isQualitativeSubject()) {
@@ -1122,9 +1208,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             (int) $this->yearId,
             $teacherId,
         );
-    }
-
-    public function getGradeName(): string
+    }    public function getGradeName(): string
     {
         $schedule = $this->currentSchedule();
         if (!$schedule || !$schedule['grade']) {

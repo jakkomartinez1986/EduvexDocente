@@ -66,6 +66,11 @@ Route::middleware(['auth', 'verified'])->prefix('system/identity')->name('system
     Route::livewire('representatives/{id}', 'pages::system.identity.representatives.show')->name('representatives.show');
     Route::livewire('representatives/{id}/edit', 'pages::system.identity.representatives.edit')->name('representatives.edit');
 
+    // Fichas publicas (links + revision)
+    Route::livewire('intake', 'pages::system.identity.intake.index')
+        ->middleware('role:DOCENTE|TUTOR|ADMIN|SUPER-ADMIN')
+        ->name('intake.index');
+
     // Descarga de plantillas Excel (se generan en storage/app/templates si faltan)
     Route::get('templates/{type}/download', TemplateDownloadController::class)
         ->whereIn('type', array_keys(ExcelTemplateService::TYPES))

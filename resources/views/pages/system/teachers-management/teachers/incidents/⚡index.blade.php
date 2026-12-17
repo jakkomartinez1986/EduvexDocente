@@ -9,6 +9,7 @@ use App\Models\Identity\Users\Representative;
 use App\Models\Identity\Users\Student;
 use App\Models\Incidents\IncidentCommitmentLetter;
 use App\Models\Incidents\IncidentIntervention;
+use App\Services\Incidents\ReinforcementAlertService;
 use App\Models\Incidents\IncidentReport;
 use App\Models\Incidents\NotificationChannel;
 use App\Models\Management\Enrollments\StudentEnrollment;
@@ -48,11 +49,11 @@ new #[Title('Libro de Incidencias')] class extends Component
 
     public string $search = '';
 
-    public ?int $filterSubjectId = null;
+    public $filterSubjectId = null;
 
-    public ?int $filterTrimesterId = null;
+    public $filterTrimesterId = null;
 
-    public ?int $filterGradeId = null;
+    public $filterGradeId = null;
     public bool $searched = false;
     public ?string $selectedStudentName = null;
     public ?string $selectedRepresentativeName = null;
@@ -73,6 +74,23 @@ new #[Title('Libro de Incidencias')] class extends Component
 
     public bool $showReportModal = false;
 
+    public bool $showReinforcementAlertModal = false;
+    public bool $reinforcementGroup = false;
+    public array $reinforcementCandidates = [];
+    public array $reinforcementSelected = [];
+        public array $reinforcementForm = [
+        'reinforcement_type' => 'Clases de refuerzo',
+        'description' => '',
+        'threshold' => 7.0,
+        'create_commitment' => false,
+        'start_date' => null,
+        'end_date' => null,
+        'inputs' => [],
+        'reviewer_name' => '',
+        'reviewer_role' => '',
+        'situations' => [],
+        'other_situation' => '',
+    ];
     public bool $showClassObservationModal = false;
 
     public ?int $editingNotificationId = null;
@@ -405,6 +423,156 @@ new #[Title('Libro de Incidencias')] class extends Component
             'status' => 'pending',
         ];
         $this->showInterventionModal = true;
+    }
+
+    public function openReinforcementAlertModal(?int $studentId = null, ?int $subjectId = null, ?int $gradeId = null): void
+    {
+        $this->selectedStudentId = $studentId;
+        $this->selectedSubjectId = $subjectId ?? $this->selectedSubjectId ?? $this->filterSubjectId;
+        $this->selectedGradeId = $gradeId ?? $this->selectedGradeId ?? $this->filterGradeId;
+        $this->reinforcementGroup = $studentId === null;
+        $this->reinforcementForm = [
+            'reinforcement_type' => 'Clases de refuerzo',
+            'description' => '',
+            'threshold' => 7.0,
+            'create_commitment' => false,
+            'start_date' => now()->format('Y-m-d'),
+            'end_date' => null,
+            'inputs' => [],
+            'reviewer_name' => '',
+            'reviewer_role' => '',
+            'situations' => [],
+            'other_situation' => '',
+        ];
+
+        $subjectId = $this->selectedSubjectId ?: $this->filterSubjectId;
+        $gradeId = $this->selectedGradeId ?: $this->filterGradeId;
+        $trimesterId = $this->filterTrimesterId ?: $this->getCurrentTrimesterId();
+        $this->selectedSubjectId = $subjectId;
+        $this->selectedGradeId = $gradeId;
+        $this->reinforcementCandidates = [];
+        $this->reinforcementSelected = [];
+
+        if (! $subjectId || ! $gradeId || ! $this->yearId || ! $trimesterId) {
+            Flux::toast(variant: 'danger', text: __('Seleccione grado, asignatura y trimestre para generar la alerta.'));
+            return;
+        }
+
+        $detected = collect();
+        $existingAlertStudentIds = \App\Models\Incidents\ReinforcementAlertStudent::query()
+            ->whereHas('alert', fn ($q) => $q
+                ->where('year_id', $this->yearId)
+                ->where('grade_id', $gradeId)
+                ->where('subject_id', $subjectId)
+                ->where('trimester_id', $trimesterId)
+                ->where('status', '!=', 'closed'))
+            ->pluck('student_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if ($this->category === 'academicas' && $this->tab === 'detectar') {
+            $detected = collect($this->detectStudents)
+                ->filter(fn ($item) => (int) ($item->schedule->subject_id ?? 0) === (int) $subjectId && (int) ($item->schedule->grade_id ?? 0) === (int) $gradeId)
+                ->filter(function ($item): bool {
+                    $prom = $item->promF ?? null;
+                    $threshold = (float) ($this->reinforcementForm['threshold'] ?? 7.0);
+                    return ($prom !== null && (float) $prom < $threshold) || (! empty($item->hasLowSummative));
+                })
+                ->reject(fn ($item) => in_array((int) $item->student->id, $existingAlertStudentIds, true))
+                ->map(fn ($item) => [
+                    'student_id' => (int) $item->student->id,
+                    'name' => trim(($item->student->user?->lastname ?? '').' '.($item->student->user?->name ?? '')),
+                    'average' => isset($item->promF) && $item->promF !== null ? (float) $item->promF : null,
+                    'detected_label' => null,
+                ])->values();
+        }
+
+        if ($detected->isEmpty()) {
+            $detected = collect(app(ReinforcementAlertService::class)->detectLowPerformanceStudents((int) $gradeId, (int) $subjectId, (int) $this->yearId, (int) $trimesterId, (float) $this->reinforcementForm['threshold']))
+                ->reject(fn ($row) => in_array((int) ($row['student_id'] ?? 0), $existingAlertStudentIds, true))
+                ->values();
+        }
+
+        $this->reinforcementCandidates = $detected->values()->all();
+
+        if ($studentId) {
+            $exists = collect($this->reinforcementCandidates)->firstWhere('student_id', $studentId);
+            if (! $exists) {
+                $student = \App\Models\Identity\Users\Student::query()->with('user')->find($studentId);
+                $this->reinforcementCandidates[] = [
+                    'student_id' => $studentId,
+                    'name' => $student?->user?->fullname ?? ($this->selectedStudentName ?? 'Estudiante seleccionado'),
+                    'average' => null,
+                    'detected_label' => null,
+                ];
+            }
+            $this->reinforcementSelected = [$studentId];
+            $this->reinforcementCandidates = collect($this->reinforcementCandidates)->where('student_id', $studentId)->values()->all();
+        } else {
+            $this->reinforcementSelected = collect($this->reinforcementCandidates)->pluck('student_id')->map(fn ($id) => (int) $id)->all();
+        }
+
+        if ($this->reinforcementCandidates === []) {
+            Flux::toast(variant: 'warning', text: __('No se detectaron estudiantes bajo el umbral en este contexto.'));
+            return;
+        }
+
+        $this->showReinforcementAlertModal = true;
+    }
+
+    public function saveReinforcementAlert(): void
+    {
+        $teacherId = auth()->user()->teacher?->id;
+        $subjectId = $this->selectedSubjectId ?: $this->filterSubjectId;
+        $gradeId = $this->selectedGradeId ?: $this->filterGradeId;
+        $trimesterId = $this->filterTrimesterId ?: $this->getCurrentTrimesterId();
+
+        if (! $teacherId || ! $subjectId || ! $gradeId || ! $this->yearId || ! $trimesterId) {
+            Flux::toast(variant: 'danger', text: __('Falta contexto (grado/asignatura/trimestre/a?o) para crear la alerta.'));
+            return;
+        }
+
+        $selected = collect($this->reinforcementSelected)->map(fn ($id) => (int) $id)->filter()->unique()->values();
+        if ($selected->isEmpty()) {
+            Flux::toast(variant: 'danger', text: __('Seleccione al menos un estudiante.'));
+            return;
+        }
+
+        $students = collect($this->reinforcementCandidates)
+            ->whereIn('student_id', $selected->all())
+            ->map(fn ($row) => [
+                'student_id' => (int) $row['student_id'],
+                'detected_average' => $row['average'] ?? null,
+                'detected_label' => $row['detected_label'] ?? null,
+            ])->values()->all();
+
+        $situations = collect($this->reinforcementForm['situations'] ?? [])->filter()->values()->all();
+        $other = trim((string) ($this->reinforcementForm['other_situation'] ?? ''));
+        if ($other !== '') {
+            $situations[] = $other;
+        }
+        $inputs = collect($this->reinforcementForm['inputs'] ?? [])->filter(fn ($v) => is_string($v) && trim($v) !== '')->values()->all();
+
+        app(ReinforcementAlertService::class)->createAlert([
+            'grade_id' => (int) $gradeId,
+            'subject_id' => (int) $subjectId,
+            'year_id' => (int) $this->yearId,
+            'trimester_id' => (int) $trimesterId,
+            'teacher_id' => (int) $teacherId,
+            'situations' => $situations ?: ['Bajo rendimiento acad?mico'],
+            'reinforcement_type' => $this->reinforcementForm['reinforcement_type'] ?? 'Clases de refuerzo',
+            'description' => $this->reinforcementForm['description'] ?: null,
+            'start_date' => $this->reinforcementForm['start_date'] ?: now()->toDateString(),
+            'end_date' => $this->reinforcementForm['end_date'] ?: null,
+            'inputs' => $inputs,
+            'reviewer_name' => $this->reinforcementForm['reviewer_name'] ?: null,
+            'reviewer_role' => $this->reinforcementForm['reviewer_role'] ?: null,
+        ], $students, (bool) ($this->reinforcementForm['create_commitment'] ?? false));
+
+        $this->showReinforcementAlertModal = false;
+        $this->reinforcementSelected = [];
+        Flux::toast(variant: 'success', text: __('Alerta registrada. Se gener? informe individual por estudiante (y notificaci?n/intervenci?n).'));
+        $this->tab = 'informar';
     }
 
     public function editIntervention(int $id): void
@@ -917,9 +1085,23 @@ new #[Title('Libro de Incidencias')] class extends Component
             ->all();
     }
 
-    public function updatedFilterGradeId(): void
+    public function updatedFilterGradeId($value = null): void
     {
+        $this->filterGradeId = ($value !== null && $value !== '') ? (int) $value : null;
         $this->filterSubjectId = null;
+        $this->selectedGradeId = $this->filterGradeId;
+        $this->selectedSubjectId = null;
+    }
+
+    public function updatedFilterSubjectId($value = null): void
+    {
+        $this->filterSubjectId = ($value !== null && $value !== '') ? (int) $value : null;
+        $this->selectedSubjectId = $this->filterSubjectId;
+    }
+
+    public function updatedFilterTrimesterId($value = null): void
+    {
+        $this->filterTrimesterId = ($value !== null && $value !== '') ? (int) $value : null;
     }
 
     public function resetFilters(): void
@@ -959,9 +1141,9 @@ new #[Title('Libro de Incidencias')] class extends Component
             return collect();
         }
 
-        $enrollments = StudentEnrollment::whereIn('grade_id', $gradeIds)
+        $enrollments = StudentEnrollment::active()
+            ->whereIn('grade_id', $gradeIds)
             ->where('year_id', $this->yearId)
-            ->where('status', 'active')
             ->get(['student_id', 'grade_id']);
 
         $studentIds = $enrollments->pluck('student_id')->unique()->values()->all();
@@ -1152,9 +1334,9 @@ new #[Title('Libro de Incidencias')] class extends Component
         $subjectIds = $schedules->pluck('subject_id')->unique();
         $gradeIds = $schedules->pluck('grade_id')->unique();
 
-        $enrollments = StudentEnrollment::whereIn('grade_id', $gradeIds)
+        $enrollments = StudentEnrollment::active()
+            ->whereIn('grade_id', $gradeIds)
             ->where('year_id', $this->yearId)
-            ->where('status', 'active')
             ->get();
 
         $studentIds = $enrollments->pluck('student_id')->unique();
@@ -1256,6 +1438,21 @@ new #[Title('Libro de Incidencias')] class extends Component
             ->unique(fn ($schedule) => $schedule->subject_id.':'.$schedule->grade_id)
             ->values();
 
+        $alertedPairs = collect();
+        if ($this->category === 'academicas' && $currentTrimesterId) {
+            $alertedPairs = \App\Models\Incidents\ReinforcementAlertStudent::query()
+                ->whereHas('alert', fn ($q) => $q
+                    ->where('year_id', $this->yearId)
+                    ->where('trimester_id', $currentTrimesterId)
+                    ->whereIn('subject_id', $subjectIds)
+                    ->whereIn('grade_id', $gradeIds)
+                    ->where('status', '!=', 'closed'))
+                ->with('alert:id,subject_id,grade_id')
+                ->get()
+                ->map(fn ($r) => $r->student_id.':'.($r->alert?->subject_id).':'.($r->alert?->grade_id))
+                ->flip();
+        }
+
         foreach ($uniqueSchedules as $schedule) {
             $gradeStudentIds = $enrollments->where('grade_id', $schedule->grade_id)->pluck('student_id');
 
@@ -1266,6 +1463,10 @@ new #[Title('Libro de Incidencias')] class extends Component
                 }
 
                 if ($this->category === 'academicas') {
+                    if ($alertedPairs->has($sid.':'.$schedule->subject_id.':'.$schedule->grade_id)) {
+                        continue;
+                    }
+
                     $homeworkCount = (int) ($homeworkCounts->get($sid.':'.$schedule->subject_id)?->total ?? 0);
 
                     $grades = ($activityGradesByPair->get($sid.':'.$schedule->subject_id) ?? collect())
@@ -1361,6 +1562,79 @@ new #[Title('Libro de Incidencias')] class extends Component
         }
 
         return $periods->first()?->id;
+    }
+
+    public function getReinforcementAlertsProperty()
+    {
+        $teacherId = auth()->user()->teacher?->id;
+        if (! $teacherId) {
+            return collect();
+        }
+
+        $type = match ($this->category) {
+            'academicas' => 'academico',
+            'comportamentales' => 'comportamental',
+            'asistencia' => 'asistencia',
+            default => 'academico',
+        };
+
+        $query = \App\Models\Incidents\ReinforcementAlert::query()
+            ->where('year_id', $this->yearId)
+            ->where('teacher_id', $teacherId)
+            ->whereHas('interventions', fn ($q) => $q->where('type', $type))
+            ->with(['subject:id,subject_name', 'grade:id,grade_name', 'students.student.user:id,name,lastname', 'students.report:id', 'students.commitmentLetter:id'])
+            ->latest('id');
+
+        if ($this->selectedGradeId) {
+            $query->where('grade_id', $this->selectedGradeId);
+        }
+        if ($this->selectedSubjectId) {
+            $query->where('subject_id', $this->selectedSubjectId);
+        }
+
+        return $query->get();
+    }
+
+    public function markReinforcementStudentDone(int $alertStudentId): void
+    {
+        $teacherId = auth()->user()->teacher?->id;
+        $row = \App\Models\Incidents\ReinforcementAlertStudent::query()
+            ->whereKey($alertStudentId)
+            ->whereHas('alert', fn ($q) => $q->where('teacher_id', $teacherId)->where('year_id', $this->yearId))
+            ->first();
+
+        if (! $row) {
+            Flux::toast(variant: 'danger', text: __('No autorizado.'));
+            return;
+        }
+
+        $row->update(['status' => 'completed', 'communicated_at' => $row->communicated_at ?? now()]);
+        if ($row->incident_intervention_id) {
+            \App\Models\Incidents\IncidentIntervention::query()->whereKey($row->incident_intervention_id)->update(['status' => 'completed']);
+        }
+        if ($row->incident_report_id) {
+            \App\Models\Incidents\IncidentReport::query()->whereKey($row->incident_report_id)->update(['status' => 'sent']);
+        }
+        Flux::toast(variant: 'success', text: __('Seguimiento marcado como completado.'));
+    }
+
+    public function closeReinforcementAlert(int $alertId): void
+    {
+        $teacherId = auth()->user()->teacher?->id;
+        $alert = \App\Models\Incidents\ReinforcementAlert::query()
+            ->whereKey($alertId)
+            ->where('teacher_id', $teacherId)
+            ->where('year_id', $this->yearId)
+            ->first();
+
+        if (! $alert) {
+            Flux::toast(variant: 'danger', text: __('No autorizado.'));
+            return;
+        }
+
+        $alert->update(['status' => 'closed']);
+        $alert->students()->where('status', '!=', 'completed')->update(['status' => 'completed', 'communicated_at' => now()]);
+        Flux::toast(variant: 'success', text: __('Alerta de refuerzo cerrada.'));
     }
 
     public function getInterventionsProperty()
@@ -1679,6 +1953,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                     </div>
                     <div class="flex items-end gap-2">
                         <flux:button wire:click="buscar" variant="primary" icon="magnifying-glass">{{ __('Buscar') }}</flux:button>
+                        <flux:button wire:click="openReinforcementAlertModal(null, {{ $filterSubjectId ?? 'null' }}, {{ $filterGradeId ?? 'null' }})" variant="ghost" icon="exclamation-triangle">Alerta/refuerzo grupal</flux:button>
                         @if($filterTrimesterId || $filterGradeId || $filterSubjectId || $search)
                             <flux:button wire:click="resetFilters" size="sm" variant="ghost" icon="x-mark">{{ __('Limpiar') }}</flux:button>
                         @endif
@@ -1748,6 +2023,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                     <flux:menu.item wire:click="openNotificationModal({{ $item->student->id }}, {{ $item->schedule->subject_id }}, {{ $item->schedule->grade_id }}, '{{ $item->gradeName }}')" icon="bell">
                                                         {{ __('Notificar') }}
                                                     </flux:menu.item>
+                                                    <flux:menu.item wire:click="openReinforcementAlertModal({{ $item->student->id }}, {{ $item->schedule->subject_id }}, {{ $item->schedule->grade_id }})" icon="exclamation-triangle">{{ __('Alerta/refuerzo') }}</flux:menu.item>
                                                     <flux:menu.item wire:click="openInterventionModal({{ $item->student->id }}, {{ $item->schedule->subject_id }}, {{ $item->schedule->grade_id }})" icon="chat-bubble-left-right">
                                                         {{ __('Intervenir') }}
                                                     </flux:menu.item>
@@ -1913,14 +2189,71 @@ new #[Title('Libro de Incidencias')] class extends Component
                     </div>
                 </div>
 
-                <div class="flex items-center justify-between mb-4">
+                                <div class="flex items-center justify-between mb-4">
                     <div></div>
-                    <flux:button wire:click="openInterventionModal" variant="primary" icon="plus">
-                        {{ __('Nueva intervención') }}
-                    </flux:button>
+                    <div class="flex gap-2">
+                        <flux:button wire:click="openReinforcementAlertModal(null, {{ $this->selectedSubjectId ?? 'null' }}, {{ $this->selectedGradeId ?? 'null' }})" variant="ghost" icon="exclamation-triangle">Alerta/refuerzo grupal</flux:button>
+                        <flux:button wire:click="openInterventionModal" variant="primary" icon="plus">Nueva intervenci?n</flux:button>
+                    </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div class="mb-6 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Alertas de refuerzo (seguimiento)</h3>
+                        <span class="text-xs text-zinc-500">{{ $this->reinforcementAlerts->count() }} alerta(s)</span>
+                    </div>
+                    @forelse($this->reinforcementAlerts as $alert)
+                        <div class="p-4 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl">
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <div class="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                                        {{ $alert->subject?->subject_name ?? 'Asignatura' }} - {{ $alert->grade?->grade_name ?? 'Curso' }}
+                                    </div>
+                                    <div class="text-xs text-zinc-500 mt-1">
+                                        {{ $alert->type === 'group' ? 'Grupal' : 'Individual' }} - {{ $alert->students->count() }} estudiante(s) - {{ $alert->created_at?->format('d/m/Y') }}
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <flux:badge :color="$alert->status === 'closed' ? 'zinc' : 'amber'">{{ $alert->status }}</flux:badge>
+                                    @if($alert->status !== 'closed')
+                                        <flux:button size="xs" variant="ghost" wire:click="closeReinforcementAlert({{ $alert->id }})" wire:confirm="?Cerrar alerta y marcar seguimiento como completado?">Cerrar</flux:button>
+                                    @endif
+                                </div>
+                            </div>
+                            @if($alert->description)
+                                <p class="text-xs text-zinc-600 dark:text-zinc-400 mt-2">{{ $alert->description }}</p>
+                            @endif
+                            <div class="mt-3 divide-y divide-zinc-100 dark:divide-zinc-700 border border-zinc-100 dark:border-zinc-700 rounded-lg overflow-hidden">
+                                @foreach($alert->students as $row)
+                                    <div class="px-3 py-2 flex items-center justify-between gap-3 text-xs">
+                                        <div class="min-w-0">
+                                            <div class="font-medium text-zinc-800 dark:text-zinc-200 truncate">{{ $row->student?->user?->fullname ?? 'Estudiante' }}</div>
+                                            <div class="text-zinc-500">
+                                                {{ $row->detected_average !== null ? 'Prom: '.number_format((float) $row->detected_average, 2) : ($row->detected_label ? 'Nivel: '.$row->detected_label : 'Sin dato') }}
+                                                - {{ $row->status }}
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            @if($row->incident_report_id)
+                                                <flux:button size="xs" variant="ghost" :href="route('admin.teacher.incidents.pdf.report', $row->incident_report_id)" target="_blank">PDF informe</flux:button>
+                                            @endif
+                                            @if($row->incident_commitment_letter_id)
+                                                <flux:button size="xs" variant="ghost" :href="route('admin.teacher.incidents.pdf.commitment-letter', $row->incident_commitment_letter_id)" target="_blank">PDF acta</flux:button>
+                                            @endif
+                                            @if($row->status !== 'completed')
+                                                <flux:button size="xs" variant="primary" wire:click="markReinforcementStudentDone({{ $row->id }})">Marcar hecho</flux:button>
+                                            @endif
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @empty
+                        <div class="p-4 text-sm text-zinc-500 border border-dashed border-zinc-300 dark:border-zinc-700 rounded-xl">No hay alertas de refuerzo registradas en este contexto.</div>
+                    @endforelse
+                </div>
+
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     @forelse($this->interventions as $intervention)
                         <div class="p-4 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-xl">
                             <h4 class="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">{{ $intervention->action_type }}</h4>
@@ -2135,6 +2468,109 @@ new #[Title('Libro de Incidencias')] class extends Component
                     </flux:button>
                 @endif
                 <flux:button variant="primary" wire:click="saveNotification">{{ __('Generar notificación') }}</flux:button>
+            </div>
+        </div>
+    </flux:modal>
+
+    {{-- ==================== MODAL: ALERTA TEMPRANA / REFUERZO ==================== --}}
+        <flux:modal wire:model="showReinforcementAlertModal" class="max-w-4xl">
+        <div class="space-y-6">
+            <div>
+                <flux:heading size="lg">{{ $reinforcementGroup ? 'Alerta grupal' : 'Alerta individual' }}</flux:heading>
+                <flux:text variant="subtle" class="mt-1">
+                    {{ collect($this->filterGrades)->firstWhere('id', $selectedGradeId)['name'] ?? 'Curso' }} ? {{ collect($this->filterSubjects)->firstWhere('id', $selectedSubjectId)['subject_name'] ?? 'Asignatura' }}
+                </flux:text>
+                <flux:text class="text-xs mt-1">Llenas el plan una sola vez. Se crea un informe individual por estudiante y se registra intervención/notificación.</flux:text>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="space-y-4">
+                    <flux:field>
+                        <flux:label>1. Situación identificada (elige las que correspondan)</flux:label>
+                        <div class="space-y-2 border border-zinc-200 dark:border-zinc-700 rounded-lg p-3 max-h-44 overflow-y-auto text-sm">
+                            @foreach(['Comprensión de contenidos','Resolución de actividades','Cumplimiento de tareas','Participación en clase','Organización del trabajo escolar','Evaluaciones formativas','Puntualidad al entregar trabajos','Presentar materiales de trabajo'] as $sit)
+                                <label class="flex items-center gap-2 cursor-pointer">
+                                    <input type="checkbox" value="{{ $sit }}" wire:model="reinforcementForm.situations" class="rounded border-zinc-300">
+                                    <span>{{ $sit }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        <flux:input wire:model="reinforcementForm.other_situation" class="mt-2" placeholder="Otra situación (opcional)" />
+                    </flux:field>
+
+                    <flux:field>
+                        <flux:label>2. Refuerzo pedagógico</flux:label>
+                        <flux:select wire:model="reinforcementForm.reinforcement_type">
+                            @foreach(['Clases de refuerzo','Tutoría individual con docente','Tutoría individual especializada','Cronograma de estudio en casa','Otro'] as $type)
+                                <flux:select.option value="{{ $type }}">{{ $type }}</flux:select.option>
+                            @endforeach
+                        </flux:select>
+                    </flux:field>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <flux:field>
+                            <flux:label>Inicio del refuerzo</flux:label>
+                            <flux:input type="date" wire:model="reinforcementForm.start_date" />
+                        </flux:field>
+                        <flux:field>
+                            <flux:label>Fin del refuerzo</flux:label>
+                            <flux:input type="date" wire:model="reinforcementForm.end_date" />
+                        </flux:field>
+                    </div>
+
+                    <flux:field>
+                        <flux:label>Insumos / descripción del plan</flux:label>
+                        <flux:textarea wire:model="reinforcementForm.description" rows="3" placeholder="Ficha de recuperaci?n, tareas, seguimiento..." />
+                    </flux:field>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <flux:field>
+                            <flux:label>Revisado por (opcional)</flux:label>
+                            <flux:input wire:model="reinforcementForm.reviewer_name" placeholder="Nombre" />
+                        </flux:field>
+                        <flux:field>
+                            <flux:label>Cargo</flux:label>
+                            <flux:input wire:model="reinforcementForm.reviewer_role" placeholder="Cargo" />
+                        </flux:field>
+                    </div>
+
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="checkbox" wire:model="reinforcementForm.create_commitment" class="rounded border-zinc-300">
+                        <span>Generar también acta de compromiso por estudiante</span>
+                    </label>
+                </div>
+
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <flux:label>3. Estudiantes a quienes se aplica</flux:label>
+                        <span class="text-xs text-zinc-500">{{ count($reinforcementSelected) }} / {{ count($reinforcementCandidates) }}</span>
+                    </div>
+                    <div class="border border-zinc-200 dark:border-zinc-700 rounded-lg overflow-hidden">
+                        <div class="max-h-80 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800">
+                            @forelse($this->reinforcementCandidates as $candidate)
+                                @php $avg = $candidate['average'] ?? null; $label = $candidate['detected_label'] ?? null; $priority = ($avg !== null && (float)$avg < 7) || $label === 'B-'; @endphp
+                                <label class="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <input type="checkbox" value="{{ $candidate['student_id'] }}" wire:model="reinforcementSelected" class="rounded border-zinc-300">
+                                        <span class="truncate">{{ $candidate['name'] }}</span>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <span class="text-[11px] px-2 py-0.5 rounded-full {{ $priority ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700' }}">{{ $priority ? 'Prioritario' : 'En observaci?n' }}</span>
+                                        <span class="text-zinc-500 text-xs">{{ $avg !== null ? 'Promedio '.number_format((float)$avg, 2) : ($label ? 'Nivel '.$label : 'sin promedio') }}</span>
+                                    </div>
+                                </label>
+                            @empty
+                                <div class="px-3 py-4 text-sm text-zinc-500">Sin candidatos cargados.</div>
+                            @endforelse
+                        </div>
+                    </div>
+                    <flux:text class="text-xs text-zinc-500">Quita a quienes no corresponda. Individual: quedar? solo el estudiante seleccionado.</flux:text>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2">
+                <flux:button variant="ghost" wire:click="$set('showReinforcementAlertModal', false)">Cancelar</flux:button>
+                <flux:button variant="primary" wire:click="saveReinforcementAlert" icon="document-arrow-down">Generar informes</flux:button>
             </div>
         </div>
     </flux:modal>
