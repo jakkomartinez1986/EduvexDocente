@@ -21,7 +21,7 @@ final class Gradebook2026PolicyService
         }
 
         $grade = Grade::with('nivel')->find($gradeId);
-        $name = mb_strtolower((string) ($grade?->nivel?->nivel_name ?? ''));
+        $name = mb_strtolower((string) ($grade?->nivel->nivel_name ?? ''));
         $name = str_replace(['á', 'é', 'í', 'ó', 'ú'], ['a', 'e', 'i', 'o', 'u'], $name);
 
         if (str_contains($name, 'educacion inicial')) {
