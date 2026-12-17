@@ -13,6 +13,10 @@ use Illuminate\Support\Collection;
 
 final class GradeCalculationService
 {
+    public function __construct(
+        private readonly Gradebook2026PolicyService $gradebook2026Policy,
+    ) {}
+
     public function studentBlockAverage(Activity $activity, int $studentId): ?float
     {
         $total = 0;
@@ -147,23 +151,12 @@ final class GradeCalculationService
 
         $formativeAvg = $this->trimesterFormativeAverage($blocks, $studentId);
 
-        $formativeWeighted = $formativeAvg !== null
-            ? $formativeAvg * ($gradingScheme->formative_percentage / 100)
-            : 0;
-        $examWeighted = $examGrade !== null
-            ? $examGrade * ($gradingScheme->exam_percentage / 100)
-            : 0;
-        $projectWeighted = $projectGrade !== null
-            ? $projectGrade * ($gradingScheme->project_percentage / 100)
-            : 0;
-
-        $total = $formativeWeighted + $examWeighted + $projectWeighted;
-
-        if ($total == 0 && ! $formativeAvg && ! $examGrade && ! $projectGrade) {
-            return null;
-        }
-
-        return round($total, 2);
+        return $this->gradebook2026Policy->trimesterAverage(
+            $formativeAvg,
+            $examGrade,
+            $projectGrade,
+            $gradingScheme,
+        );
     }
 
     /**
@@ -191,10 +184,6 @@ final class GradeCalculationService
         array $studentIds,
         ?GradingScheme $gradingScheme,
     ): array {
-        $formativePercentage = $gradingScheme ? (float) $gradingScheme->formative_percentage / 100 : 0;
-        $examPercentage = $gradingScheme ? (float) $gradingScheme->exam_percentage / 100 : 0;
-        $projectPercentage = $gradingScheme ? (float) $gradingScheme->project_percentage / 100 : 0;
-
         $formative = [];
         $total = [];
 
@@ -222,15 +211,12 @@ final class GradeCalculationService
             $exam = $exams[$sid] ?? null;
             $project = $projects[$sid] ?? null;
 
-            $summed = ($rawAvg !== null ? $rawAvg * $formativePercentage : 0)
-                + ($exam && $exam->grade !== null ? $exam->grade * $examPercentage : 0)
-                + ($project && $project->grade !== null ? $project->grade * $projectPercentage : 0);
-
-            if ($summed == 0 && ! $rawAvg && ! $exam && ! $project) {
-                $total[$sid] = null;
-            } else {
-                $total[$sid] = round($summed, 2);
-            }
+            $total[$sid] = $this->gradebook2026Policy->trimesterAverage(
+                $rawAvg,
+                $exam && $exam->grade !== null ? (float) $exam->grade : null,
+                $project && $project->grade !== null ? (float) $project->grade : null,
+                $gradingScheme,
+            );
         }
 
         return [

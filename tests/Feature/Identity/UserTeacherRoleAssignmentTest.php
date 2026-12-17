@@ -86,6 +86,40 @@ it('asigna el rol DOCENTE a un usuario con perfil de docente', function (): void
         ->and(Teacher::where('user_id', $user->id)->count())->toBe(1);
 });
 
+it('permite al super administrador asignar DOCENTE a un usuario con perfil docente', function (): void {
+    $superAdmin = User::factory()->create();
+    $superAdmin->assignRole('SUPER-ADMIN');
+    $teacher = Teacher::factory()->create();
+    $user = $teacher->user;
+
+    Livewire::actingAs($superAdmin)
+        ->test('pages::system.identity.users.edit', ['id' => $user->id])
+        ->set('selectedRoles', [roleId('DOCENTE')])
+        ->call('update');
+
+    expect($user->fresh()->hasRole('DOCENTE'))->toBeTrue();
+});
+
+it('asigna DOCENTE al crear un docente desde el formulario web', function (): void {
+    $admin = adminForTeacherRole();
+
+    Livewire::actingAs($admin)
+        ->test('pages::system.identity.teachers.create')
+        ->set('name', 'María')
+        ->set('lastname', 'Pérez')
+        ->set('dni', '0500000013')
+        ->set('email', 'maria.perez.teacher@example.test')
+        ->set('password', 'TestPassword123')
+        ->set('password_confirmation', 'TestPassword123')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $user = User::query()->where('email', 'maria.perez.teacher@example.test')->firstOrFail();
+
+    expect($user->hasRole('DOCENTE'))->toBeTrue()
+        ->and(Teacher::query()->where('user_id', $user->id)->exists())->toBeTrue();
+});
+
 it('no asigna el rol DOCENTE a un usuario sin perfil de docente', function (): void {
     $admin = adminForTeacherRole();
     $user = User::factory()->create();
