@@ -6,9 +6,17 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
+    private const TABLE = 'student_intake_submissions';
+
     public function up(): void
     {
-        Schema::create('student_intake_submissions', function (Blueprint $table): void {
+        if (Schema::hasTable(self::TABLE)) {
+            $this->restoreMissingForeignKeys();
+
+            return;
+        }
+
+        Schema::create(self::TABLE, function (Blueprint $table): void {
             $table->id();
             $table->foreignId('student_intake_link_id')->constrained('student_intake_links')->cascadeOnDelete();
             $table->foreignId('grade_id')->constrained('grades')->cascadeOnDelete();
@@ -24,7 +32,11 @@ return new class extends Migration
 
             $table->string('representative_dni', 20)->nullable();
             $table->foreignId('matched_representative_id')->nullable()->constrained('representatives')->nullOnDelete();
-            $table->foreignId('matched_representative_user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('matched_representative_user_id')->nullable();
+            $table->foreign('matched_representative_user_id', 'intake_submissions_rep_user_fk')
+                ->references('id')
+                ->on('users')
+                ->nullOnDelete();
 
             $table->json('payload');
             $table->json('diff')->nullable();
@@ -46,8 +58,47 @@ return new class extends Migration
         });
     }
 
+    private function restoreMissingForeignKeys(): void
+    {
+        $foreignColumns = collect(Schema::getForeignKeys(self::TABLE))
+            ->flatMap(fn (array $foreignKey): array => $foreignKey['columns'])
+            ->all();
+
+        /** @var array<int, array{column: string, table: string, name: string, on_delete: 'cascade'|'null'}> $foreignKeys */
+        $foreignKeys = [
+            ['column' => 'student_intake_link_id', 'table' => 'student_intake_links', 'name' => 'intake_submissions_link_fk', 'on_delete' => 'cascade'],
+            ['column' => 'grade_id', 'table' => 'grades', 'name' => 'intake_submissions_grade_fk', 'on_delete' => 'cascade'],
+            ['column' => 'year_id', 'table' => 'scolar_years', 'name' => 'intake_submissions_year_fk', 'on_delete' => 'cascade'],
+            ['column' => 'matched_student_id', 'table' => 'students', 'name' => 'intake_submissions_student_fk', 'on_delete' => 'null'],
+            ['column' => 'matched_student_user_id', 'table' => 'users', 'name' => 'intake_submissions_student_user_fk', 'on_delete' => 'null'],
+            ['column' => 'matched_representative_id', 'table' => 'representatives', 'name' => 'intake_submissions_rep_fk', 'on_delete' => 'null'],
+            ['column' => 'matched_representative_user_id', 'table' => 'users', 'name' => 'intake_submissions_rep_user_fk', 'on_delete' => 'null'],
+            ['column' => 'reviewed_by', 'table' => 'users', 'name' => 'intake_submissions_reviewer_fk', 'on_delete' => 'null'],
+        ];
+
+        foreach ($foreignKeys as $foreignKey) {
+            if (in_array($foreignKey['column'], $foreignColumns, true)) {
+                continue;
+            }
+
+            Schema::table(self::TABLE, function (Blueprint $table) use ($foreignKey): void {
+                $constraint = $table->foreign($foreignKey['column'], $foreignKey['name'])
+                    ->references('id')
+                    ->on($foreignKey['table']);
+
+                if ($foreignKey['on_delete'] === 'cascade') {
+                    $constraint->cascadeOnDelete();
+                } else {
+                    $constraint->nullOnDelete();
+                }
+            });
+
+            $foreignColumns[] = $foreignKey['column'];
+        }
+    }
+
     public function down(): void
     {
-        Schema::dropIfExists('student_intake_submissions');
+        Schema::dropIfExists(self::TABLE);
     }
 };
