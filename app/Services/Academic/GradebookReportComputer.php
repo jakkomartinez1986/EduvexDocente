@@ -17,15 +17,17 @@ use Illuminate\Support\Collection;
  * Los reportes (subjectAnnualReport, supletorioReport, studentAnnualReport...)
  * duplicaban inline el mismo cálculo de bloques/examen/proyecto y el total
  * ponderado. Este servicio concentra esa lógica para que todos usen la misma
- * fuente (cache-strategy.md §3), PRESERVANDO la semántica exacta de los
- * reportes: el promedio formativo se reduce con floor por bloque y por
- * trimestre, y el total se pondera con ese formativo ya redondeado.
+ * fuente (cache-strategy.md §3), truncando el promedio formativo y aplicando
+ * los porcentajes del esquema a formativa, examen y proyecto.
  */
 final class GradebookReportComputer
 {
+    public function __construct(
+        private readonly Gradebook2026PolicyService $gradebook2026Policy,
+    ) {}
+
     /**
-     * Agregados por estudiante de una clase en un trimestre, con la semántica
-     * de los reportes (formativo con floor en el total).
+     * Agregados por estudiante de una clase en un trimestre.
      *
      * @param  array<int, int>  $studentIds
      * @return array<int, array{formative: float|null, exam: float|null, project: float|null, total: float|null}>
@@ -51,10 +53,6 @@ final class GradebookReportComputer
 
         $exams = $this->loadExams($yearId, $subjectId, $gradeId, $trimesterId, $studentIds);
         $projects = $this->loadProjects($yearId, $subjectId, $gradeId, $trimesterId, $studentIds);
-
-        $formativePercentage = $scheme ? (float) $scheme->formative_percentage / 100 : 0;
-        $examPercentage = $scheme ? (float) $scheme->exam_percentage / 100 : 0;
-        $projectPercentage = $scheme ? (float) $scheme->project_percentage / 100 : 0;
 
         $result = [];
 
@@ -87,20 +85,21 @@ final class GradebookReportComputer
             $exam = $exams[$studentId] ?? null;
             $project = $projects[$studentId] ?? null;
 
-            $fw = $formativeAvg !== null ? $formativeAvg * $formativePercentage : 0;
-            $ew = $exam && $exam->grade !== null ? $exam->grade * $examPercentage : 0;
-            $pw = $project && $project->grade !== null ? $project->grade * $projectPercentage : 0;
-
-            $totalVal = $fw + $ew + $pw;
             $hasData = $formativeAvg !== null || ($exam && $exam->grade !== null) || ($project && $project->grade !== null);
             $examGrade = $exam?->grade !== null ? (float) $exam->grade : null;
             $projectGrade = $project?->grade !== null ? (float) $project->grade : null;
+            $totalVal = $this->gradebook2026Policy->trimesterAverage(
+                $formativeAvg,
+                $examGrade,
+                $projectGrade,
+                $scheme,
+            );
 
             $result[$studentId] = [
                 'formative' => $formativeAvg,
                 'exam' => $examGrade,
                 'project' => $projectGrade,
-                'total' => $hasData ? round($totalVal, 2) : null,
+                'total' => $hasData ? $totalVal : null,
             ];
         }
 

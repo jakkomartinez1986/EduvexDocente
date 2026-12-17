@@ -12,6 +12,9 @@
                         <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">
                             {{ $activeBlock->name ?? 'Bloque #' . $activeBlock->id }}
                         </h3>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400">
+                            {{ match((int) ($activeBlock->numero_parcial ?? 1)) { 1 => 'Parcial I', 2 => 'Parcial II', 3 => 'Parcial III', default => 'Parcial I' } }}
+                        </span>
                         @if($activeBlock->internal_percentage)
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
                                 {{ $activeBlock->internal_percentage }}%

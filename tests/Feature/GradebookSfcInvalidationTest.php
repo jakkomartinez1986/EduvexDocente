@@ -277,7 +277,13 @@ it('saveBlock invalida los agregados de la clase y despacha el recálculo', func
         ->test('pages::system.teachers-management.teachers.gradebook.index')
         ->assertOk()
         ->set('editingBlockId', (int) $context['block']->id)
-        ->set('blockForm', ['name' => 'Bloque renovado', 'description' => '', 'internal_percentage' => null, 'order' => 1])
+        ->set('blockForm', [
+            'name' => 'Bloque renovado',
+            'description' => '',
+            'internal_percentage' => null,
+            'order' => 1,
+            'numero_parcial' => 1,
+        ])
         ->call('saveBlock');
 
     expect(Cache::get($key))->toBeNull();

@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Models\Identity\Users\Teacher;
+use App\Models\Security\Authorizations\Role;
 use App\Models\User;
 use Flux\Flux;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -59,34 +61,42 @@ new #[Title('Crear Docente')] class extends Component {
     {
         $lastTeacher = Teacher::orderBy('id', 'desc')->first();
         $nextNumber = $lastTeacher ? $lastTeacher->id + 1 : 1;
-        return 'DOC-' . str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
+        return 'DOC-' . str_pad((string) $nextNumber, 4, '0', STR_PAD_LEFT);
     }
 
     public function save(): void
     {
         $this->validate();
 
-        $user = User::create([
-            'name' => $this->name,
-            'lastname' => $this->lastname,
-            'dni' => $this->dni,
-            'phone' => $this->phone,
-            'cellphone' => $this->cellphone,
-            'address' => $this->address,
-            'email' => $this->email,
-            'password' => $this->password,
-            'status' => $this->status,
-            'must_change_password' => true,
-        ]);
+        DB::transaction(function (): void {
+            $user = User::create([
+                'name' => $this->name,
+                'lastname' => $this->lastname,
+                'dni' => $this->dni,
+                'phone' => $this->phone,
+                'cellphone' => $this->cellphone,
+                'address' => $this->address,
+                'email' => $this->email,
+                'password' => $this->password,
+                'status' => $this->status,
+                'must_change_password' => true,
+            ]);
 
-        Teacher::create([
-            'user_id' => $user->id,
-            'teacher_code' => $this->generateTeacherCode(),
-            'specialization' => $this->specialization,
-            'title' => $this->title,
-            'education_level' => $this->education_level,
-            'hire_date' => $this->hire_date ?: null,
-        ]);
+            Teacher::create([
+                'user_id' => $user->id,
+                'teacher_code' => $this->generateTeacherCode(),
+                'specialization' => $this->specialization,
+                'title' => $this->title,
+                'education_level' => $this->education_level,
+                'hire_date' => $this->hire_date ?: null,
+            ]);
+
+            $teacherRole = Role::firstOrCreate(
+                ['name' => 'DOCENTE', 'guard_name' => 'web'],
+                ['description' => 'Docente']
+            );
+            $user->assignRole($teacherRole);
+        });
 
         Flux::toast(variant: 'success', text: __('Docente creado correctamente. El administrador debe activar la cuenta.'));
         $this->redirect(route('system.identity.teachers.index'), navigate: true);
