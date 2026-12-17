@@ -160,6 +160,57 @@ it('muestra el nombre completo del estudiante en el historial aplicado', functio
     expect($component->html())->toContain($fullName);
 });
 
+it('excluye cuentas inactivas del historial de recuperaciones aplicadas', function (): void {
+    $context = recoveriesModuleContext();
+    $inactiveStudent = Student::factory()->create();
+    $inactiveStudent->user->forceFill(['status' => 0])->save();
+    StudentEnrollment::factory()->create([
+        'student_id' => $inactiveStudent->id,
+        'grade_id' => $context['grade']->id,
+        'year_id' => $context['year']->id,
+        'academic_year' => $context['year']->year_name,
+    ]);
+
+    seedModuleAppliedExamRecovery($context['student'], $context);
+    seedModuleAppliedExamRecovery($inactiveStudent, $context);
+
+    $block = AssessmentBlock::factory()->create([
+        'subject_id' => $context['subject']->id,
+        'grade_id' => $context['grade']->id,
+        'trimester_id' => $context['trimester']->id,
+        'year_id' => $context['year']->id,
+        'teacher_id' => $context['teacher']->id,
+    ]);
+    $activity = Activity::factory()->create(['assessment_block_id' => $block->id]);
+
+    foreach ([$context['student'], $inactiveStudent] as $student) {
+        ActivityRecovery::create([
+            'activity_id' => $activity->id,
+            'student_id' => $student->id,
+            'year_id' => $context['year']->id,
+            'recorded_by' => $context['teacher']->user_id,
+            'attempt_number' => 1,
+            'original_grade' => 5,
+            'recovery_grade' => 8,
+            'update_method' => 'average',
+            'final_grade' => 6.5,
+            'is_applied' => true,
+            'applied_at' => now(),
+        ]);
+    }
+
+    $this->actingAs($context['teacher']->user);
+
+    $component = Livewire::test(RECOVERIES_COMPONENT)->call('loadAppliedRecoveries');
+    $activityRows = collect($component->get('appliedActivityRecoveries'));
+    $examRows = recoveriesRowsOf($component);
+
+    expect($activityRows)->toHaveCount(1)
+        ->and((int) $activityRows->first()['student']['id'])->toBe($context['student']->id)
+        ->and($examRows)->toHaveCount(1)
+        ->and((int) $examRows->first()['student']['id'])->toBe($context['student']->id);
+});
+
 it('excluye recuperaciones aplicadas de un año lectivo anterior', function (): void {
     $context = recoveriesModuleContext();
 

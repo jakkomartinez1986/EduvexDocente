@@ -333,6 +333,33 @@ test('los estudiantes no se duplican cuando una asignatura tiene varios bloques 
     expect($results)->toHaveCount(1);
 });
 
+test('el detector de incidencias excluye cuentas inactivas aunque su matrícula siga activa', function () {
+    $ctx = seedIncidentsSchoolContext();
+    $teacherUser = seedIncidentsTeacher();
+    $teacherId = DB::table('teachers')->where('user_id', $teacherUser->id)->value('id');
+    seedIncidentsSchedule($teacherUser->id, $teacherId, $ctx);
+
+    $activeStudentId = seedIncidentsStudent('EST-ACT-001');
+    enrollIncidentsStudent($activeStudentId, $ctx);
+    seedPendingHomework($activeStudentId, $teacherId, $ctx);
+
+    $inactiveStudentId = seedIncidentsStudent('EST-INACT-001');
+    enrollIncidentsStudent($inactiveStudentId, $ctx);
+    $inactiveUserId = DB::table('students')->where('id', $inactiveStudentId)->value('user_id');
+    DB::table('users')->where('id', $inactiveUserId)->update(['status' => 0]);
+    seedPendingHomework($inactiveStudentId, $teacherId, $ctx);
+
+    $this->actingAs($teacherUser);
+
+    $results = Livewire::test(INCIDENTS_COMPONENT)
+        ->set('filterGradeId', $ctx['gradeId'])
+        ->call('buscar')
+        ->instance()
+        ->getDetectStudentsProperty();
+
+    expect($results)->toHaveCount(1);
+});
+
 test('los datos no se cargan hasta presionar Buscar y las consultas se mantienen acotadas', function () {
     $ctx = seedIncidentsSchoolContext();
     $teacherUser = seedIncidentsTeacher();

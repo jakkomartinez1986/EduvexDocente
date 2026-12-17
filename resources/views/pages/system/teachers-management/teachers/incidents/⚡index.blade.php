@@ -1141,9 +1141,9 @@ new #[Title('Libro de Incidencias')] class extends Component
             return collect();
         }
 
-        $enrollments = StudentEnrollment::whereIn('grade_id', $gradeIds)
+        $enrollments = StudentEnrollment::active()
+            ->whereIn('grade_id', $gradeIds)
             ->where('year_id', $this->yearId)
-            ->where('status', 'active')
             ->get(['student_id', 'grade_id']);
 
         $studentIds = $enrollments->pluck('student_id')->unique()->values()->all();
@@ -1334,9 +1334,9 @@ new #[Title('Libro de Incidencias')] class extends Component
         $subjectIds = $schedules->pluck('subject_id')->unique();
         $gradeIds = $schedules->pluck('grade_id')->unique();
 
-        $enrollments = StudentEnrollment::whereIn('grade_id', $gradeIds)
+        $enrollments = StudentEnrollment::active()
+            ->whereIn('grade_id', $gradeIds)
             ->where('year_id', $this->yearId)
-            ->where('status', 'active')
             ->get();
 
         $studentIds = $enrollments->pluck('student_id')->unique();

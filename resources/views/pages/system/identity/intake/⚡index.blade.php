@@ -5,13 +5,15 @@ use App\Models\Identity\Intake\StudentIntakeSubmission;
 use App\Models\Setting\EducationalSettings\Grade;
 use App\Services\AcademicYearService;
 use App\Services\Identity\StudentIntakeService;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
 use Flux\Flux;
 use Illuminate\Support\Carbon;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Title('Fichas de actualización')] class extends Component {
+new #[Title('Compartir formulario de registro')] class extends Component {
     use WithPagination;
 
     public ?int $gradeId = null;
@@ -48,6 +50,22 @@ new #[Title('Fichas de actualización')] class extends Component {
     {
         $this->resetPage();
         $this->generatedUrl = null;
+    }
+
+    public function getGeneratedQrSvgProperty(): ?string
+    {
+        if (! $this->generatedUrl) {
+            return null;
+        }
+
+        return (new QRCode(new QROptions([
+            'outputBase64' => false,
+            'drawLightModules' => false,
+            'moduleValues' => [
+                'light' => '#ffffff',
+                'dark' => '#18181b',
+            ],
+        ])))->render($this->generatedUrl);
     }
 
     private function canManageContext(int $gradeId, int $yearId): bool
@@ -87,6 +105,16 @@ new #[Title('Fichas de actualización')] class extends Component {
         abort_unless($this->canManageContext($link->grade_id, $link->year_id), 403);
         $service->revokeLink($link);
         Flux::toast(variant: 'success', text: 'Enlace desactivado.');
+    }
+
+    public function activateLink(int $id, StudentIntakeService $service): void
+    {
+        $link = StudentIntakeLink::query()->whereKey($id)->firstOrFail();
+        abort_unless($this->canManageContext($link->grade_id, $link->year_id), 403);
+        abort_unless($link->canBeReactivated(), 422);
+
+        $service->activateLink($link, $link->expires_at, $link->max_uses);
+        Flux::toast(variant: 'success', text: 'Enlace activado.');
     }
 
     public function approve(int $id, StudentIntakeService $service): void
@@ -135,8 +163,8 @@ new #[Title('Fichas de actualización')] class extends Component {
 <div>
     <div class="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-            <flux:heading size="xl">Fichas de estudiantes/representantes</flux:heading>
-            <flux:text class="mt-1">Genera enlaces por curso/año, recibe fichas pendientes y aprueba o rechaza.</flux:text>
+            <flux:heading size="xl">Compartir formulario de registro</flux:heading>
+            <flux:text class="mt-1">Genera enlaces y códigos QR por curso/año, recibe fichas pendientes y aprueba o rechaza.</flux:text>
         </div>
         @if($grades !== [])
             <div class="w-full md:w-72">
@@ -151,7 +179,7 @@ new #[Title('Fichas de actualización')] class extends Component {
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 p-6 space-y-4">
-            <flux:heading size="lg">Generar enlace</flux:heading>
+            <flux:heading size="lg">Compartir formulario</flux:heading>
             <flux:select wire:model="linkType" label="Tipo">
                 <option value="student">Estudiante</option>
                 <option value="representative">Representante</option>
@@ -160,7 +188,16 @@ new #[Title('Fichas de actualización')] class extends Component {
             <flux:input wire:model="maxUses" type="number" min="1" label="Máximo de usos (opcional)" />
             <flux:button wire:click="generateLink" variant="primary">Generar enlace</flux:button>
             @if ($generatedUrl)
-                <flux:textarea readonly :value="$generatedUrl" label="Enlace generado" rows="3" />
+                <div class="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+                    <flux:textarea readonly :value="$generatedUrl" label="Enlace para compartir" rows="3" />
+                    <div class="flex flex-col items-center gap-2">
+                        <flux:text variant="subtle">Escanea para abrir el formulario</flux:text>
+                        <div class="rounded-lg border border-zinc-200 bg-white p-2 dark:border-zinc-700 [&>svg]:h-40 [&>svg]:w-40" role="img" aria-label="Código QR del formulario">
+                            {!! $this->generatedQrSvg !!}
+                        </div>
+                    </div>
+                </div>
+                <flux:button :href="$generatedUrl" target="_blank" rel="noopener" variant="ghost">Probar enlace</flux:button>
             @endif
         </div>
 
@@ -174,6 +211,8 @@ new #[Title('Fichas de actualización')] class extends Component {
                     </div>
                     @if ($link->isUsable())
                         <flux:button size="sm" variant="danger" wire:click="revokeLink({{ $link->id }})">Desactivar</flux:button>
+                    @elseif ($link->canBeReactivated())
+                        <flux:button size="sm" variant="primary" wire:click="activateLink({{ $link->id }})">Activar</flux:button>
                     @endif
                 </div>
             @empty
