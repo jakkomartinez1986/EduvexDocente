@@ -127,10 +127,10 @@ class StudentIntakeService
         $payload = $this->normalizeRepresentativePayload($input);
         $this->validateRepresentativePayload($payload, $link);
 
-        $student = $this->matchStudentInContext($payload['student_dni'], $payload['student_birth_date'], $link->grade_id, $link->year_id);
+        $student = $this->matchStudentByDniInContext($payload['student_dni'], $link->grade_id, $link->year_id);
         if (! $student) {
             throw ValidationException::withMessages([
-                'student_dni' => 'No se pudo confirmar el estudiante en este curso/a?o. Verifique DNI y fecha de nacimiento.',
+                'student_dni' => 'No se pudo confirmar al estudiante en este curso y año. Verifique la cédula.',
             ]);
         }
 
@@ -150,7 +150,7 @@ class StudentIntakeService
             'status' => 'pending',
             'action' => $action,
             'student_dni' => $payload['student_dni'],
-            'student_birth_date' => $payload['student_birth_date'],
+            'student_birth_date' => null,
             'matched_student_id' => $student->id,
             'matched_student_user_id' => $student->user_id,
             'representative_dni' => $payload['dni'],
@@ -403,6 +403,14 @@ class StudentIntakeService
             ->first();
     }
 
+    private function matchStudentByDniInContext(string $dni, int $gradeId, int $yearId): ?Student
+    {
+        return Student::query()
+            ->whereHas('user', fn ($q) => $q->where('dni', $dni))
+            ->whereHas('enrollments', fn ($q) => $q->where('grade_id', $gradeId)->where('year_id', $yearId))
+            ->first();
+    }
+
     private function assertLinkType(StudentIntakeLink $link, string $type): void
     {
         if ($link->type !== $type) {
@@ -456,7 +464,6 @@ class StudentIntakeService
             'occupation' => trim((string) ($input['occupation'] ?? '')),
             'work_phone' => preg_replace('/[^0-9+]/', '', (string) ($input['work_phone'] ?? '')),
             'student_dni' => trim((string) ($input['student_dni'] ?? '')),
-            'student_birth_date' => $this->normalizeDate((string) ($input['student_birth_date'] ?? '')),
         ];
     }
 
@@ -531,7 +538,7 @@ class StudentIntakeService
             'name' => ['required', 'string', 'max:255'],
             'lastname' => ['required', 'string', 'max:255'],
             'dni' => ['required', 'string', 'max:20', new FlexibleDni, Rule::unique('users', 'dni')->ignore($existingUserId)],
-            'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($existingUserId)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($existingUserId)],
             'phone' => ['nullable', 'string', 'max:20', new EcuadorianPhone],
             'cellphone' => ['required', 'string', 'max:20', new EcuadorianPhone(requireMobile: true)],
             'address' => ['nullable', 'string', 'max:500'],
@@ -539,7 +546,6 @@ class StudentIntakeService
             'occupation' => ['nullable', 'string', 'max:255'],
             'work_phone' => ['nullable', 'string', 'max:20', new EcuadorianPhone],
             'student_dni' => ['required', 'string', 'max:20', new FlexibleDni],
-            'student_birth_date' => ['required', 'date', 'before_or_equal:today'],
             'consent_accepted' => ['accepted'],
         ];
 

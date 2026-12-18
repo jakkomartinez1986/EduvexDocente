@@ -276,7 +276,7 @@ new #[Title('Compartir formulario de registro')] class extends Component {
             <flux:button wire:click="generateLink" variant="primary">Generar enlace</flux:button>
             @if ($generatedUrl)
                 <div class="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-                    <flux:textarea readonly :value="$generatedUrl" label="Enlace para compartir" rows="3" />
+                    <flux:textarea readonly label="Enlace para compartir" rows="3">{{ $generatedUrl }}</flux:textarea>
                     <div class="flex flex-col items-center gap-2">
                         <flux:text variant="subtle">Escanea para abrir el formulario</flux:text>
                         <div class="rounded-lg border border-zinc-200 bg-white p-2 dark:border-zinc-700 [&>svg]:h-40 [&>svg]:w-40" role="img" aria-label="Código QR del formulario">
