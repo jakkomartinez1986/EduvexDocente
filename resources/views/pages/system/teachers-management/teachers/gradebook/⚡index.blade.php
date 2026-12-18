@@ -590,7 +590,9 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             'grade_id' => $this->selectedGradeId, 'trimester_id' => $this->selectedTrimesterId,
             'teacher_id' => auth()->user()->teacher?->id,
             'name' => $this->blockForm['name'], 'description' => $this->blockForm['description'],
-            'internal_percentage' => $this->blockForm['internal_percentage'],
+            'internal_percentage' => is_numeric($this->blockForm['internal_percentage'])
+                ? (float) $this->blockForm['internal_percentage']
+                : null,
             'order' => $this->blockForm['order'] ?? 0,
             'numero_parcial' => $partial,
         ];

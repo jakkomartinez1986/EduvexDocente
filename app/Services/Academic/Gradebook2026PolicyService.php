@@ -45,21 +45,21 @@ final class Gradebook2026PolicyService
         return in_array($this->structureForGrade($gradeId), ['elemental', 'media_superior_bachillerato'], true);
     }
 
+    /**
+     * @return list<int>
+     */
+    public function formativePartialsForGrade(?int $gradeId): array
+    {
+        return match ($this->structureForGrade($gradeId)) {
+            'inicial', 'preparatoria', 'elemental' => [1, 2, 3],
+            'media_superior_bachillerato' => [1, 2],
+            default => [],
+        };
+    }
+
     public function allowsFormativePartial(?int $gradeId, int $partial): bool
     {
-        if ($partial < 1 || $partial > 3) {
-            return false;
-        }
-
-        $structure = $this->structureForGrade($gradeId);
-        if (in_array($structure, ['inicial', 'preparatoria', 'elemental'], true)) {
-            return true;
-        }
-        if ($structure === 'media_superior_bachillerato') {
-            return $partial < 3;
-        }
-
-        return false;
+        return in_array($partial, $this->formativePartialsForGrade($gradeId), true);
     }
 
     public function quantitativeEquivalent(float $grade): string

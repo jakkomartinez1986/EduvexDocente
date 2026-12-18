@@ -147,7 +147,7 @@
                             @php
                                 $validTotals = array_filter($subject['trimesters'], fn ($v) => $v !== null);
                                 $avg = count($validTotals) > 0
-                                    ? round(array_sum($validTotals) / count($validTotals), 2)
+                                    ? floor(array_sum($validTotals) / count($validTotals) * 100 + 1e-10) / 100
                                     : null;
                                 $statusText = $avg === null ? '—' : ($avg >= 7 ? 'Aprobado' : ($avg >= 5 ? 'Supletorio' : 'Reprobado'));
                                 $statusClass = $avg === null ? '' : ($avg >= 7 ? 'status-aprobado' : ($avg >= 5 ? 'status-supletorio' : 'status-reprobado'));
@@ -169,16 +169,16 @@
                                     if ($tTotal !== null) $periodAvgs[$pIdx][] = $tTotal;
                                 }
                                 $vt = array_filter($subject['trimesters'], fn ($v) => $v !== null);
-                                if (count($vt) > 0) $allAvgs[] = round(array_sum($vt) / count($vt), 2);
+                                if (count($vt) > 0) $allAvgs[] = floor(array_sum($vt) / count($vt) * 100 + 1e-10) / 100;
                             }
-                            $generalAvg = count($allAvgs) > 0 ? round(array_sum($allAvgs) / count($allAvgs), 2) : null;
+                            $generalAvg = count($allAvgs) > 0 ? floor(array_sum($allAvgs) / count($allAvgs) * 100 + 1e-10) / 100 : null;
                             $generalStatus = $generalAvg === null ? '—' : ($generalAvg >= 7 ? 'Aprobado' : ($generalAvg >= 5 ? 'Supletorio' : 'Reprobado'));
                             $generalStatusClass = $generalAvg === null ? '' : ($generalAvg >= 7 ? 'status-aprobado' : ($generalAvg >= 5 ? 'status-supletorio' : 'status-reprobado'));
                         @endphp
                         <tr class="summary-row">
                             <td class="name-col">{{ __('Promedio General') }}</td>
                             @foreach($periodAvgs as $pTotals)
-                                @php $pAvg = count($pTotals) > 0 ? round(array_sum($pTotals) / count($pTotals), 2) : null; @endphp
+                                @php $pAvg = count($pTotals) > 0 ? floor(array_sum($pTotals) / count($pTotals) * 100 + 1e-10) / 100 : null; @endphp
                                 <td>{{ $pAvg !== null ? number_format($pAvg, 2) : '—' }}</td>
                             @endforeach
                             <td class="avg-col">{{ $generalAvg !== null ? number_format($generalAvg, 2) : '—' }}</td>
