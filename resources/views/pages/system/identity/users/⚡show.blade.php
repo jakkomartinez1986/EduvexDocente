@@ -19,6 +19,7 @@ new #[Title('Detalle de Usuario')] class extends Component {
     public function getUserProperty(): User
     {
         return User::query()
+            ->whereNull('archived_at')
             ->with(['roles'])
             ->findOrFail($this->userId);
     }
@@ -49,7 +50,7 @@ new #[Title('Detalle de Usuario')] class extends Component {
             return;
         }
 
-        $user = User::find($params['id']);
+        $user = User::query()->whereNull('archived_at')->find($params['id']);
         if (! $user) {
             return;
         }

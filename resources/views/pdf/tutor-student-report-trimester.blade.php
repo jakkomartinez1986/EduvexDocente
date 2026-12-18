@@ -183,7 +183,7 @@
         </table>
     </div>
 
-    <div class="title">{{ __('REPORTE DE NOTAS POR TRIMESTRE') }}</div>
+    <div class="title">{{ __('BOLETÍN DE CIERRE TRIMESTRAL') }}</div>
 
     <div class="info-section">
         <table>
@@ -221,96 +221,51 @@
         </table>
     </div>
 
-    {{-- @if ($gradingScheme)
+    @if ($gradingScheme)
         <div style="font-size:8px;margin-bottom:8px;color:#555;">
-            {{ __('Esquema de calificacion:') }}
+            {{ __('Ponderación aplicada:') }}
             {{ __('Formativa') }} {{ number_format($gradingScheme->formative_percentage, 1) }}% ·
             {{ __('Examen') }} {{ number_format($gradingScheme->exam_percentage, 1) }}% ·
             {{ __('Proyecto') }} {{ number_format($gradingScheme->project_percentage, 1) }}%
+            · {{ __('Componentes y total truncados a 2 decimales, sin redondeo.') }}
         </div>
-    @endif --}}
+    @endif
 
     <table class="matrix-table">
         <thead>
             <tr>
                 <th class="name-col">{{ __('Asignatura') }}</th>
-                <th>{{ __('Formativa') }}<div style="font-size:6.5px;font-weight:normal;">{{ number_format($gradingScheme->formative_percentage ?? 0, 0) }}%</div></th>
-                <th>{{ __('Examen') }}<div style="font-size:6.5px;font-weight:normal;">{{ number_format($gradingScheme->exam_percentage ?? 0, 0) }}%</div></th>
-                <th>{{ __('Proyecto') }}<div style="font-size:6.5px;font-weight:normal;">{{ number_format($gradingScheme->project_percentage ?? 0, 0) }}%</div></th>
-                <th class="total-col">{{ __('Total') }}</th>
-                <th>{{ __('Estado') }}</th>
+                <th>{{ __('Formativa') }} ({{ number_format($gradingScheme->formative_percentage ?? 0, 0) }}%)</th>
+                <th>{{ __('Examen') }} ({{ number_format($gradingScheme->exam_percentage ?? 0, 0) }}%)</th>
+                <th>{{ __('Proyecto') }} ({{ number_format($gradingScheme->project_percentage ?? 0, 0) }}%)</th>
+                <th class="total-col">{{ __('Calificación trimestral') }}</th>
+                <th>{{ __('Equivalencia') }}</th>
             </tr>
         </thead>
         <tbody>
-            @php $totals = ['formative' => [], 'exam' => [], 'project' => []]; @endphp
             @forelse($subjectsData as $subject)
-                @php
-                    $formativeWeighted = $subject['formative'] !== null
-                        ? $subject['formative'] * (($gradingScheme->formative_percentage ?? 0) / 100)
-                        : 0;
-                    $examWeighted = $subject['exam'] !== null
-                        ? $subject['exam'] * (($gradingScheme->exam_percentage ?? 0) / 100)
-                        : 0;
-                    $projectWeighted = $subject['project'] !== null
-                        ? $subject['project'] * (($gradingScheme->project_percentage ?? 0) / 100)
-                        : 0;
-
-                    $totalValue = $formativeWeighted + $examWeighted + $projectWeighted;
-                    $hasData = $subject['formative'] !== null || $subject['exam'] !== null || $subject['project'] !== null;
-                    $total = $hasData ? round($totalValue, 2) : null;
-
-                    $statusText = $total === null ? '—'
-                        : ($total >= 7 ? 'Aprobado' : ($total >= 5 ? 'Supletorio' : 'Reprobado'));
-                    $statusClass = $total === null ? ''
-                        : ($total >= 7 ? 'status-aprobado' : ($total >= 5 ? 'status-supletorio' : 'status-reprobado'));
-
-                    if ($subject['formative'] !== null) $totals['formative'][] = $subject['formative'];
-                    if ($subject['exam'] !== null) $totals['exam'][] = $subject['exam'];
-                    if ($subject['project'] !== null) $totals['project'][] = $subject['project'];
-                @endphp
                 <tr>
                     <td class="name-col" style="font-weight:bold;">{{ $subject['name'] }}</td>
-                    <td>{{ $subject['formative'] !== null ? number_format($subject['formative'], 2) : '—' }}</td>
-                    <td>{{ $subject['exam'] !== null ? number_format($subject['exam'], 2) : '—' }}</td>
-                    <td>{{ $subject['project'] !== null ? number_format($subject['project'], 2) : '—' }}</td>
-                    <td class="total-col">{{ $total !== null ? number_format($total, 2) : '—' }}</td>
-                    <td class="{{ $statusClass }}">{{ $statusText }}</td>
+                    <td>
+                        {{ $subject['formativeWeighted'] !== null ? number_format($subject['formativeWeighted'], 2) : '—' }}
+                        <div style="font-size:6.5px;color:#555;">{{ __('Base:') }} {{ $subject['formative'] !== null ? number_format($subject['formative'], 2) : '—' }}</div>
+                    </td>
+                    <td>
+                        {{ $subject['examWeighted'] !== null ? number_format($subject['examWeighted'], 2) : '—' }}
+                        <div style="font-size:6.5px;color:#555;">{{ __('Base:') }} {{ $subject['exam'] !== null ? number_format($subject['exam'], 2) : '—' }}</div>
+                    </td>
+                    <td>
+                        {{ $subject['projectWeighted'] !== null ? number_format($subject['projectWeighted'], 2) : '—' }}
+                        <div style="font-size:6.5px;color:#555;">{{ __('Base:') }} {{ $subject['project'] !== null ? number_format($subject['project'], 2) : '—' }}</div>
+                    </td>
+                    <td class="total-col">{{ $subject['trimesterTotal'] !== null ? number_format($subject['trimesterTotal'], 2) : '—' }}</td>
+                    <td style="font-weight:bold;">{{ $subject['equivalent'] ?? '—' }}</td>
                 </tr>
             @empty
                 <tr>
                     <td colspan="6" style="text-align:center;">{{ __('No hay datos de calificaciones para este trimestre.') }}</td>
                 </tr>
             @endforelse
-            @php
-                $avgFormative = count($totals['formative']) > 0
-                    ? floor(array_sum($totals['formative']) / count($totals['formative']) * 100) / 100
-                    : null;
-                $avgExam = count($totals['exam']) > 0
-                    ? floor(array_sum($totals['exam']) / count($totals['exam']) * 100) / 100
-                    : null;
-                $avgProject = count($totals['project']) > 0
-                    ? floor(array_sum($totals['project']) / count($totals['project']) * 100) / 100
-                    : null;
-
-                $fw = $avgFormative !== null ? $avgFormative * (($gradingScheme->formative_percentage ?? 0) / 100) : 0;
-                $ew = $avgExam !== null ? $avgExam * (($gradingScheme->exam_percentage ?? 0) / 100) : 0;
-                $pw = $avgProject !== null ? $avgProject * (($gradingScheme->project_percentage ?? 0) / 100) : 0;
-                $generalTotal = ($avgFormative !== null || $avgExam !== null || $avgProject !== null)
-                    ? round($fw + $ew + $pw, 2) : null;
-
-                $generalStatus = $generalTotal === null ? '—'
-                    : ($generalTotal >= 7 ? 'Aprobado' : ($generalTotal >= 5 ? 'Supletorio' : 'Reprobado'));
-                $generalStatusClass = $generalTotal === null ? ''
-                    : ($generalTotal >= 7 ? 'status-aprobado' : ($generalTotal >= 5 ? 'status-supletorio' : 'status-reprobado'));
-            @endphp
-            <tr class="summary-row">
-                <td class="name-col">{{ __('Promedio General del Trimestre') }}</td>
-                <td>{{ $avgFormative !== null ? number_format($avgFormative, 2) : '—' }}</td>
-                <td>{{ $avgExam !== null ? number_format($avgExam, 2) : '—' }}</td>
-                <td>{{ $avgProject !== null ? number_format($avgProject, 2) : '—' }}</td>
-                <td class="total-col">{{ $generalTotal !== null ? number_format($generalTotal, 2) : '—' }}</td>
-                <td class="{{ $generalStatusClass }}">{{ $generalStatus }}</td>
-            </tr>
         </tbody>
     </table>
 
