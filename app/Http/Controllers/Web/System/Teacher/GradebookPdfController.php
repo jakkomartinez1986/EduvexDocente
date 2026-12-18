@@ -90,6 +90,20 @@ class GradebookPdfController extends Controller
         );
     }
 
+    public function tutorAllStudentsFormativePartialReport(Request $request): mixed
+    {
+        $validated = $this->castIds($request->validate([
+            'trimester_id' => ['required', 'integer'],
+            'partial_number' => ['required', 'integer', 'between:1,3'],
+        ]));
+
+        return $this->dispatchGradebook(
+            GradebookPdfService::TUTOR_FORMATIVE_PARTIAL_ALL,
+            $validated + $this->teacherContext(),
+            'Reporte formativo del parcial para todos los estudiantes',
+        );
+    }
+
     public function studentTrimesterReport(Request $request)
     {
         return $this->dispatchStudentTrimester($request, GradebookPdfService::STUDENT_TRI, 'Reporte de trimestre del estudiante');
@@ -161,7 +175,7 @@ class GradebookPdfController extends Controller
      */
     private function castIds(array $validated): array
     {
-        foreach (['subject_id', 'grade_id', 'trimester_id', 'student_id'] as $key) {
+        foreach (['subject_id', 'grade_id', 'trimester_id', 'student_id', 'partial_number'] as $key) {
             if (array_key_exists($key, $validated) && $validated[$key] !== null) {
                 $validated[$key] = (int) $validated[$key];
             }

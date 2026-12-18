@@ -125,7 +125,7 @@ class NavigationService
                     $this->link('Libro Asistencias', 'clipboard-document-list', 'Libro Asistencias', $this->safeRoute('admin.teacher.attendance-book.index'), 'admin.teacher.attendance-book.*', ['SUPER-ADMIN', 'ADMIN', 'DOCENTE'], null, 'amber'),
                     $this->link('Registro Asistencia', 'clipboard-document-check', 'Registro Asistencia', $this->safeRoute('admin.teacher.attendance-register.index'), 'admin.teacher.attendance-register.*', ['SUPER-ADMIN', 'ADMIN', 'DOCENTE'], null, 'green'),
                     $this->link('Recuperaciones', 'arrow-path', 'Recuperaciones', $this->safeRoute('admin.teacher.recoveries.index'), 'admin.teacher.recoveries.*', ['SUPER-ADMIN', 'ADMIN', 'DOCENTE'], null, 'purple'),
-                    $this->link('Formulario de registro (docente)', 'user-plus', 'Compartir formulario de registro', $this->safeRoute('system.identity.intake.index'), 'system.identity.intake.*', ['DOCENTE']),
+                    $this->link('Formulario de registro (docente)', 'user-plus', 'Compartir formulario de registro', $this->safeRoute('system.identity.intake.index', ['context' => 'teacher']), 'system.identity.intake.*', ['DOCENTE']),
                     $this->link('Mis Estudiantes', 'user-group', 'Mis Estudiantes', $this->safeRoute('system.identity.students.index'), 'system.identity.students.*', ['SUPER-ADMIN', 'ADMIN', 'DOCENTE']),
                     $this->link('Importar Representantes', 'user-group', 'Importar Representantes', $this->safeRoute('system.identity.representatives.import'), 'system.identity.representatives.*', ['SUPER-ADMIN', 'ADMIN', 'DOCENTE'], null, 'green'),
                     // $this->link('Reporte Notas', 'document-chart-bar', 'Reporte Notas', $this->safeRoute('admin.summaries.assessment-blocks.index'), 'admin.summaries.assessmet-blocks.*', ['SUPER-ADMIN', 'ADMIN', 'DOCENTE'], null, 'yellow'),
@@ -143,7 +143,7 @@ class NavigationService
                     $this->link('Justificaciones', 'document-text', 'Justificaciones', $this->safeRoute('admin.teacher.tutor-justifications.index'), 'admin.teacher.tutor-justifications.*', ['SUPER-ADMIN', 'ADMIN', 'TUTOR']),
                     $this->link('Reportes de Notas', 'document-chart-bar', 'Reportes de Notas', $this->safeRoute('admin.teacher.tutor-grade-reports.index'), 'admin.teacher.tutor-grade-reports.*', ['SUPER-ADMIN', 'ADMIN', 'TUTOR'], null, 'yellow'),
                     $this->link('Incidencias de Tutoría', 'exclamation-triangle', 'Incidencias de Tutoría', $this->safeRoute('admin.teacher.tutor-incidents.index'), 'admin.teacher.tutor-incidents.*', ['SUPER-ADMIN', 'ADMIN', 'TUTOR'], null, 'red'),
-                    $this->link('Formulario de registro (docente)', 'user-plus', 'Compartir formulario de registro', $this->safeRoute('system.identity.intake.index'), 'system.identity.intake.*', ['TUTOR']),
+                    $this->link('Formulario de registro (docente)', 'user-plus', 'Compartir formulario de registro', $this->safeRoute('system.identity.intake.index', ['context' => 'tutor']), 'system.identity.intake.*', ['TUTOR']),
                 ],
             ],
             'Portal Rep.' => [

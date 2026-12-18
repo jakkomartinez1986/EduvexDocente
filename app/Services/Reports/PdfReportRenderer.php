@@ -38,6 +38,7 @@ class PdfReportRenderer
         GradebookPdfService::TUTOR_STUDENT_TRI,
         GradebookPdfService::TUTOR_FORMATIVE_TRI,
         GradebookPdfService::TUTOR_ALL_TRI,
+        GradebookPdfService::TUTOR_FORMATIVE_PARTIAL_ALL,
         GradebookPdfService::STUDENT_TRI,
         GradebookPdfService::STUDENT_ANNUAL,
     ];
@@ -93,6 +94,7 @@ class PdfReportRenderer
             GradebookPdfService::TUTOR_STUDENT_TRI => $this->gradebooks->tutorStudentTri($context),
             GradebookPdfService::TUTOR_FORMATIVE_TRI => $this->gradebooks->tutorFormativeTri($context),
             GradebookPdfService::TUTOR_ALL_TRI => $this->gradebooks->tutorAllTri($context),
+            GradebookPdfService::TUTOR_FORMATIVE_PARTIAL_ALL => $this->gradebooks->tutorAllFormativePartial($context),
             GradebookPdfService::STUDENT_TRI => $this->gradebooks->studentTri($context),
             GradebookPdfService::STUDENT_ANNUAL => $this->gradebooks->studentAnnual($context),
             default => throw new \RuntimeException("Tipo de reporte no soportado: {$type}"),

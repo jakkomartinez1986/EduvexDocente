@@ -294,6 +294,37 @@ it('saveBlock invalida los agregados de la clase y despacha el recálculo', func
     expect(Cache::has($key))->toBeTrue();
 });
 
+it('permite crear un bloque sin porcentaje interno', function (): void {
+    Bus::fake();
+    Cache::flush();
+    $context = gradebookSfcContext();
+
+    Livewire::actingAs($context['teacher']->user)
+        ->test('pages::system.teachers-management.teachers.gradebook.index')
+        ->assertOk()
+        ->call('openCreateBlock')
+        ->set('blockForm', [
+            'name' => 'Bloque sin peso',
+            'description' => '',
+            'internal_percentage' => null,
+            'order' => 1,
+            'numero_parcial' => 1,
+        ])
+        ->call('saveBlock')
+        ->assertSet('showBlockModal', false)
+        ->assertHasNoErrors();
+
+    $block = AssessmentBlock::query()
+        ->where('name', 'Bloque sin peso')
+        ->where('year_id', $context['year']->id)
+        ->where('subject_id', $context['subject']->id)
+        ->where('grade_id', $context['grade']->id)
+        ->first();
+
+    expect($block)->not->toBeNull()
+        ->and($block->internal_percentage)->toBeNull();
+});
+
 it('deleteActivity invalida los agregados y el recálculo los computa sin la actividad', function (): void {
     Bus::fake();
     Cache::flush();

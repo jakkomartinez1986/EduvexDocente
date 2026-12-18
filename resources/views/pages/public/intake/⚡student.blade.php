@@ -77,7 +77,13 @@ new #[Layout('layouts.auth')] #[Title('Ficha de estudiante')] class extends Comp
         <flux:heading size="xl">Ficha del estudiante</flux:heading>
         <flux:text class="mt-2">Complete sus datos. La información será revisada antes de registrarse.</flux:text>
         @if ($link)
-            <flux:text class="mt-2">Curso: {{ $link->grade?->grade_name }} {{ $link->grade?->section }} · Año lectivo: {{ $link->year?->year_name }}</flux:text>
+            <flux:text class="mt-2">
+                Curso: {{ trim(($link->grade?->grade_name ?? '').' '.($link->grade?->section ?? '')) }}
+                @if ($link->grade?->nivel?->shift?->shift_name)
+                    · Jornada: {{ $link->grade->nivel->shift->shift_name }}
+                @endif
+                · Año lectivo: {{ $link->year?->year_name }}
+            </flux:text>
         @endif
     </div>
 
