@@ -37,7 +37,7 @@ new #[Title('Recuperaciones')] class extends Component {
     public array $activities = [];
 
     public float $passingGrade = 7;
-    public float $examMaxScore = 20;
+    public float $examMaxScore = 10;
 
     public array $recoveryGrade = [];
     public array $recoveryMethod = [];
@@ -245,6 +245,8 @@ new #[Title('Recuperaciones')] class extends Component {
         }
 
         $this->appliedActivityRecoveries = ActivityRecovery::where('is_applied', true)
+            ->whereHas('student.enrollments', fn ($query) => $query->active()
+                ->where('year_id', $this->yearId))
             ->whereHas('activity', function ($q) use ($teacherId) {
                 $q->whereHas('assessmentBlock', function ($q2) use ($teacherId) {
                     $q2->where('trimester_id', $this->appliedTrimesterId)
@@ -264,6 +266,9 @@ new #[Title('Recuperaciones')] class extends Component {
         $this->appliedExamRecoveries = ExamRecovery::where('is_applied', true)
             ->where('trimester_id', $this->appliedTrimesterId)
             ->where('year_id', $this->yearId)
+            ->whereHas('student.enrollments', fn ($query) => $query->active()
+                ->where('student_enrollments.year_id', $this->yearId)
+                ->whereColumn('student_enrollments.grade_id', 'exam_recoveries.grade_id'))
             ->whereExists(
                 fn ($query) => $query->selectRaw('1')
                     ->from('class_schedules')
@@ -667,6 +672,17 @@ new #[Title('Recuperaciones')] class extends Component {
         $pdfCache->invalidateForTeacher((int) auth()->user()->teacher?->id);
         $pdfCache->invalidateForStudent((int) $recovery->student_id);
 
+        $teacherId = auth()->user()->teacher?->id;
+        if ($teacherId !== null) {
+            app(\App\Services\TeacherManagement\GradebookCache::class)->forget(
+                (int) $recovery->year_id,
+                (int) $recovery->subject_id,
+                (int) $recovery->grade_id,
+                (int) $teacherId,
+                (int) $recovery->trimester_id,
+            );
+        }
+
         Flux::toast(variant: 'success', text: __('Nota de examen actualizada en el libro de calificaciones.'));
     }
 
@@ -901,7 +917,7 @@ new #[Title('Recuperaciones')] class extends Component {
                 <flux:label>{{ __('Curso') }}</flux:label>
                 <flux:select wire:model.live="selectedGradeId" wire:key="grade-select">
                     @foreach($grades as $grade)
-                        <option value="{{ $grade['id'] }}" @selected((int) $selectedGradeId === (int) $grade['id'])>{{ $grade['grade_name'] }} {{ $grade['section'] ?? '' }}</option>
+                        <option value="{{ $grade['id'] }}" @selected((int) $selectedGradeId === (int) $grade['id'])>{{ $grade['grade_name'] }} - {{ $grade['section'] ?? '' }} - {{ $grade['nivel']['shift']['shift_name'] ?? '' }}</option>
                     @endforeach
                 </flux:select>
             </div>

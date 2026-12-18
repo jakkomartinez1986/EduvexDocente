@@ -8,6 +8,7 @@ use App\Models\Identity\Users\Teacher;
 use App\Notifications\ResetPasswordNotification;
 use App\Notifications\VerifyEmailNotification;
 use App\Support\MediaStorage;
+use Carbon\CarbonImmutable;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -28,6 +29,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string $email
  * @property Carbon|null $email_verified_at
  * @property string $password
+ * @property CarbonImmutable|null $archived_at
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -54,6 +56,7 @@ class User extends Authenticatable implements PasskeyUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'archived_at' => 'datetime',
             'password' => 'hashed',
             'must_change_password' => 'boolean',
         ];
@@ -99,7 +102,7 @@ class User extends Authenticatable implements PasskeyUser
     // Verificar si el usuario está activo
     public function isActive(): bool
     {
-        return $this->status === 1;
+        return $this->status === 1 && $this->archived_at === null;
     }
 
     // Método para enviar notificación de reseteo de contraseña personalizada
@@ -116,6 +119,9 @@ class User extends Authenticatable implements PasskeyUser
         $this->notify(new VerifyEmailNotification);
     }
 
+    /**
+     * @return HasOne<Teacher, $this>
+     */
     public function teacher(): HasOne
     {
         return $this->hasOne(Teacher::class);

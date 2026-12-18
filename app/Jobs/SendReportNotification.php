@@ -58,6 +58,8 @@ class SendReportNotification implements ShouldQueue
             $this->message ?? "Su reporte está listo: {$url}",
             $this->path,
             $this->filename,
+            null,
+            (string) config('filesystems.default'),
         );
     }
 }

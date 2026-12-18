@@ -6,6 +6,7 @@ use App\Models\Identity\Users\Student;
 use App\Models\Management\Enrollments\StudentEnrollment;
 use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
+use App\Services\Academic\Gradebook2026PolicyService;
 use App\Services\AcademicYearService;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -13,6 +14,7 @@ use Livewire\Component;
 new #[Title('Reportes de Notas')] class extends Component {
     public string $search = '';
     public ?int $selectedTrimesterId = null;
+    public ?int $selectedPartialNumber = null;
     public bool $found = false;
     public string $gradeName = '';
     public string $shiftName = '';
@@ -53,6 +55,11 @@ new #[Title('Reportes de Notas')] class extends Component {
             ->where('is_supletorio', false)
             ->orderBy('id')
             ->get();
+    }
+
+    public function getFormativePartialsProperty()
+    {
+        return collect(app(Gradebook2026PolicyService::class)->formativePartialsForGrade($this->gradeId));
     }
 
     public function getStudentsProperty()
@@ -105,6 +112,14 @@ new #[Title('Reportes de Notas')] class extends Component {
     {
         return route('admin.teacher.tutor-grade-reports.pdf.all-students-trimester', [
             'trimester_id' => $this->selectedTrimesterId,
+        ]);
+    }
+
+    public function getAllStudentsFormativePartialUrl(): string
+    {
+        return route('admin.teacher.tutor-grade-reports.pdf.all-students-formative-partial', [
+            'trimester_id' => $this->selectedTrimesterId,
+            'partial_number' => $this->selectedPartialNumber,
         ]);
     }
 
@@ -171,7 +186,18 @@ new #[Title('Reportes de Notas')] class extends Component {
                 </flux:select>
             </div>
             @if($this->selectedTrimesterId)
-                <div class="mt-4">
+                <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <div class="w-full sm:w-72">
+                        <flux:field>
+                            <flux:label>{{ __('Parcial formativo') }}</flux:label>
+                            <flux:select wire:model.live="selectedPartialNumber">
+                                <option value="">-- {{ __('Seleccionar parcial') }} --</option>
+                                @foreach($this->formativePartials as $partial)
+                                    <option value="{{ $partial }}">{{ __('Parcial') }} {{ $partial }}</option>
+                                @endforeach
+                            </flux:select>
+                        </flux:field>
+                    </div>
                     <flux:button
                         href="{{ $this->getAllStudentsTrimesterUrl() }}"
                         target="_blank"
@@ -179,7 +205,20 @@ new #[Title('Reportes de Notas')] class extends Component {
                         icon="printer">
                         {{ __('Imprimir Reporte de Todos los Estudiantes') }}
                     </flux:button>
+                    @if($this->selectedPartialNumber)
+                        <flux:button
+                            href="{{ $this->getAllStudentsFormativePartialUrl() }}"
+                            target="_blank"
+                            variant="filled"
+                            color="blue"
+                            icon="printer">
+                            {{ __('Imprimir Parcial de Todos los Estudiantes') }}
+                        </flux:button>
+                    @endif
                 </div>
+                <flux:text variant="subtle" class="mt-2 text-xs">
+                    {{ __('El PDF por parcial detalla los bloques formativos cuantitativos; las asignaturas cualitativas se mantienen en el reporte Formativas del trimestre.') }}
+                </flux:text>
             @endif
         </div>
 

@@ -4,6 +4,7 @@ namespace App\Services\Incidents;
 
 use App\Models\Incidents\IncidentCommitmentLetter;
 use App\Models\Incidents\IncidentReport;
+use App\Models\Incidents\ReinforcementAlertStudent;
 use App\Models\StudentManagement\Academics\AcademicNotification;
 use App\Services\SchoolConfigService;
 use Barryvdh\DomPDF\Facade\Pdf as PdfFacade;
@@ -68,7 +69,7 @@ class IncidentPdfService
     public function report(int $id): array
     {
         $report = IncidentReport::with([
-            'student.user', 'teacher.user', 'grade', 'subject', 'tutor.user',
+            'student.user', 'teacher.user', 'grade', 'subject', 'tutor.user', 'trimester', 'year',
         ])->findOrFail($id);
 
         $notifications = AcademicNotification::where('student_id', $report->student_id)
@@ -80,11 +81,17 @@ class IncidentPdfService
             ->where('type', $report->type)
             ->get();
 
+        $reinforcement = ReinforcementAlertStudent::query()
+            ->where('incident_report_id', $report->id)
+            ->with(['alert.trimester', 'alert.year', 'alert.subject', 'alert.grade', 'alert.teacher.user'])
+            ->first();
+
         $pdf = PdfFacade::loadView('pdf.incidents.report', [
             'report' => $report,
             'school' => $this->schoolConfig->getActiveSchool(),
             'notifications' => $notifications,
             'letters' => $letters,
+            'reinforcement' => $reinforcement,
         ]);
 
         $pdf->setPaper('a4', 'portrait');

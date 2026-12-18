@@ -119,6 +119,71 @@ it('encola el reporte del tutor por trimestre cuando existe la asignación', fun
         && $job->context['trimester_id'] === $context['trimester']->id);
 });
 
+it('encola el reporte formativo del parcial para todos los estudiantes del tutor', function (): void {
+    Bus::fake();
+
+    $context = academicContext();
+    $tutorSubject = Subject::factory()->create(['subject_name' => 'Acompañamiento integral en el aula']);
+    ClassSchedule::factory()->create([
+        'year_id' => $context['year']->id,
+        'teacher_id' => $context['teacher']->id,
+        'subject_id' => $tutorSubject->id,
+        'grade_id' => $context['grade']->id,
+        'day' => 'MARTES',
+        'start_time' => '07:00',
+        'end_time' => '08:00',
+    ]);
+
+    $user = $context['teacher']->user;
+    if (! $user->email_verified_at) {
+        $user->forceFill(['email_verified_at' => now()])->save();
+    }
+
+    $this->actingAs($user)
+        ->get(route('admin.teacher.tutor-grade-reports.pdf.all-students-formative-partial', [
+            'trimester_id' => $context['trimester']->id,
+            'partial_number' => 2,
+        ]))
+        ->assertOk()
+        ->assertViewIs('reports.processing');
+
+    Bus::assertDispatched(GeneratePdfReport::class, fn (GeneratePdfReport $job) => $job->type === GradebookPdfService::TUTOR_FORMATIVE_PARTIAL_ALL
+        && $job->context['trimester_id'] === $context['trimester']->id
+        && $job->context['partial_number'] === 2);
+});
+
+it('rechaza el reporte formativo del parcial III en niveles donde no corresponde', function (): void {
+    Bus::fake();
+
+    $context = academicContext();
+    $context['nivel']->forceFill(['nivel_name' => 'Básica Superior'])->save();
+
+    $tutorSubject = Subject::factory()->create(['subject_name' => 'Acompañamiento integral en el aula']);
+    ClassSchedule::factory()->create([
+        'year_id' => $context['year']->id,
+        'teacher_id' => $context['teacher']->id,
+        'subject_id' => $tutorSubject->id,
+        'grade_id' => $context['grade']->id,
+        'day' => 'MARTES',
+        'start_time' => '07:00',
+        'end_time' => '08:00',
+    ]);
+
+    $user = $context['teacher']->user;
+    if (! $user->email_verified_at) {
+        $user->forceFill(['email_verified_at' => now()])->save();
+    }
+
+    $this->actingAs($user)
+        ->get(route('admin.teacher.tutor-grade-reports.pdf.all-students-formative-partial', [
+            'trimester_id' => $context['trimester']->id,
+            'partial_number' => 3,
+        ]))
+        ->assertNotFound();
+
+    Bus::assertNotDispatched(GeneratePdfReport::class);
+});
+
 it('no vuelve a encolar el reporte mientras hay una generación en vuelo', function (): void {
     Bus::fake();
 

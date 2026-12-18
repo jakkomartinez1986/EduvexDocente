@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Academic\GradeBook\Summaries\Subjects\StudentExam;
+use App\Models\Academic\GradeBook\Summaries\Supplementary\ExamRecovery;
 use App\Models\Identity\Users\Student;
 use App\Models\Management\Enrollments\StudentEnrollment;
 use Illuminate\Support\Facades\DB;
@@ -44,4 +46,52 @@ it('renderiza el libro de calificaciones sin errores y controla el número de co
 
     expect($academicPeriodQueries)->toBeLessThan(3)
         ->and(count($queries))->toBeLessThan(50);
+});
+
+it('muestra el refuerzo de examen aplicado junto a la nota del examen', function (): void {
+    $context = academicContext();
+
+    $student = Student::factory()->create();
+    StudentEnrollment::factory()->create([
+        'student_id' => $student->id,
+        'grade_id' => $context['grade']->id,
+        'year_id' => $context['year']->id,
+        'academic_year' => $context['year']->year_name,
+    ]);
+
+    StudentExam::create([
+        'student_id' => $student->id,
+        'subject_id' => $context['subject']->id,
+        'grade_id' => $context['grade']->id,
+        'trimester_id' => $context['trimester']->id,
+        'year_id' => $context['year']->id,
+        'grade' => 7.0,
+        'recorded_by' => $context['teacher']->user_id,
+    ]);
+
+    ExamRecovery::create([
+        'student_id' => $student->id,
+        'subject_id' => $context['subject']->id,
+        'grade_id' => $context['grade']->id,
+        'trimester_id' => $context['trimester']->id,
+        'year_id' => $context['year']->id,
+        'recorded_by' => $context['teacher']->user_id,
+        'attempt_number' => 1,
+        'original_grade' => 6.0,
+        'recovery_grade' => 8.0,
+        'update_method' => ExamRecovery::METHOD_AVERAGE,
+        'final_grade' => 7.0,
+        'is_applied' => true,
+        'applied_at' => now(),
+    ]);
+
+    Livewire::actingAs($context['teacher']->user)
+        ->test('pages::system.teachers-management.teachers.gradebook.index')
+        ->set('selectedSubjectId', $context['subject']->id)
+        ->set('selectedGradeId', $context['grade']->id)
+        ->set('selectedTrimesterId', $context['trimester']->id)
+        ->set('activeTab', 'sumativa')
+        ->assertSee('Refuerzo de examen aplicado')
+        ->assertSee('6.00')
+        ->assertSee('7.00');
 });

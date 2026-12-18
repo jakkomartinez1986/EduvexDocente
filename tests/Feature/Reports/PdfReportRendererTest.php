@@ -41,6 +41,8 @@ it('delega el render y el nombre según el tipo al servicio correcto', function 
 
     $gradebooks->shouldReceive('studentAnnual')->once()->with(['teacher_id' => 1])
         ->andReturn(['binary' => 'anual-bin', 'filename' => 'Reporte_Anual_Juan_Perez.pdf']);
+    $gradebooks->shouldReceive('tutorAllFormativePartial')->once()->with(['teacher_id' => 1])
+        ->andReturn(['binary' => 'parcial-bin', 'filename' => 'Formativas_Todos_8A_Parcial1.pdf']);
     $gradebooks->shouldReceive('filename')->once()->with(GradebookPdfService::STUDENT_ANNUAL, ['teacher_id' => 1])->andReturn('Reporte_Anual_Juan_Perez.pdf');
 
     expect($renderer->render('incident_commitment_letter', 9))->toBe(['binary' => 'acta-bin', 'filename' => 'acta-C1.pdf'])
@@ -48,7 +50,8 @@ it('delega el render y el nombre según el tipo al servicio correcto', function 
         ->and($renderer->render('carnet_bulk', null, ['teacher_id' => 1]))->toBe(['binary' => 'carnets-bin', 'filename' => 'carnets-8A-2026.pdf'])
         ->and($renderer->filename('carnet_bulk', null, ['teacher_id' => 1]))->toBe('carnets-8A-2026.pdf')
         ->and($renderer->render(GradebookPdfService::STUDENT_ANNUAL, null, ['teacher_id' => 1]))->toBe(['binary' => 'anual-bin', 'filename' => 'Reporte_Anual_Juan_Perez.pdf'])
-        ->and($renderer->filename(GradebookPdfService::STUDENT_ANNUAL, null, ['teacher_id' => 1]))->toBe('Reporte_Anual_Juan_Perez.pdf');
+        ->and($renderer->filename(GradebookPdfService::STUDENT_ANNUAL, null, ['teacher_id' => 1]))->toBe('Reporte_Anual_Juan_Perez.pdf')
+        ->and($renderer->render(GradebookPdfService::TUTOR_FORMATIVE_PARTIAL_ALL, null, ['teacher_id' => 1]))->toBe(['binary' => 'parcial-bin', 'filename' => 'Formativas_Todos_8A_Parcial1.pdf']);
 });
 
 it('lanza para un tipo de reporte desconocido', function (): void {

@@ -245,6 +245,7 @@
                     <span class="font-bold text-amber-600">O</span> = {{ __('Ocasionalmente') }}
                     <span class="font-bold text-red-600">N</span> = {{ __('Nunca') }}
                     <span class="border-l border-zinc-300 dark:border-zinc-600 pl-4 ml-2"></span>
+                    <span class="font-semibold">{{ __('Escala equivalente (sobre 36)') }}:</span>
                     <span class="font-bold text-emerald-600">A+</span> = 35-36
                     <span class="font-bold text-emerald-600">A-</span> = 33-34
                     <span class="font-bold text-blue-600">B+</span> = 30-32

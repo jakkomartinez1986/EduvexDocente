@@ -10,8 +10,61 @@
   <link rel="stylesheet" href="{{ asset('app-resources/css/font-awesome/all.min.css') }}">
   <link rel="stylesheet" href="{{ asset('app-resources/css/landing-tailwind.css') }}">
   <link rel="stylesheet" href="{{ asset('app-resources/css/landing.css') }}">
+  <link rel="stylesheet" href="{{ asset('app-resources/css/themes-monthly.css') }}">
+
 </head>
-<body class="bg-gray-50 font-sans text-gray-800">
+@php
+  $month = now()->month;
+  $year = now()->year;
+  $day = now()->day;
+  $yearsInstitucion = $year - 1840;
+  $theme = [
+    1 => 'newyear',
+    2 => 'carnaval',
+    4 => 'semana_santa',
+    5 => 'aniversario',
+    6 => 'latacunga',
+    8 => 'independencia',
+    10 => 'guayaquil',
+    11 => 'latacunga',
+    12 => 'christmas',
+  ][$month] ?? 'default';
+@endphp
+<body class="theme-{{ $theme }} bg-gray-50 font-sans text-gray-800">
+
+  @if ($theme === 'aniversario')
+    <div class="tema-topbar" role="note">Unidad Educativa Vicente León — {{ $yearsInstitucion }} años de tradición y excelencia.</div>
+  @elseif ($theme === 'latacunga' && $month === 11 && $day === 2)
+    <div class="tema-topbar tema-topbar-difuntos" role="note">¡Viva Latacunga! Noviembre, mes de la fundación de la ciudad. Día de los Difuntos — recordando a quienes nos precedieron.</div>
+  @elseif ($theme === 'latacunga' && $month === 11 && $day === 11)
+    <div class="tema-topbar" role="note">¡Viva Latacunga! Noviembre, mes de la fundación de la ciudad y de la Mama Negra.</div>
+  @elseif ($theme === 'latacunga' && $month === 11)
+    <div class="tema-topbar" role="note">¡Viva Latacunga! Noviembre, mes de la fundación de la ciudad.</div>
+  @elseif ($theme === 'latacunga')
+    <div class="tema-topbar" role="note">¡Viva Latacunga! Fiestas de Inti Raymi y Corpus Christi — junio de tradición andina.</div>
+  @elseif ($theme === 'christmas')
+    <div class="tema-topbar" role="note">
+      <span class="snowflake snowflake-one" aria-hidden="true">❄</span>
+      <span class="snowflake snowflake-two" aria-hidden="true">❄</span>
+      <span class="snowflake snowflake-three" aria-hidden="true">❄</span>
+      <span class="snowflake snowflake-four" aria-hidden="true">❄</span>
+      <span aria-hidden="true">✦</span>
+      Que la magia de la Navidad llene de alegría a nuestra comunidad educativa.
+      <span aria-hidden="true">✦</span>
+    </div>
+  @elseif ($theme === 'newyear')
+    <div class="tema-topbar" role="note">¡Feliz Año Nuevo! Que el {{ $year }} traiga prosperidad a nuestra comunidad.</div>
+  @elseif ($theme === 'carnaval')
+    <div class="tema-topbar" role="note">¡Vive el Carnaval! Alegría y color en nuestra comunidad.</div>
+  @elseif ($theme === 'semana_santa')
+    <div class="tema-topbar" role="note">Semana Santa — tiempo de reflexión y fe.</div>
+  @elseif ($theme === 'independencia')
+    <div class="tema-topbar" role="note">10 de agosto — Primer Grito de Independencia.</div>
+  @elseif ($theme === 'guayaquil')
+    <div class="tema-topbar" role="note">9 de octubre — Independencia de Guayaquil.</div>
+  @elseif ($theme === 'difuntos')
+    <div class="tema-topbar" role="note">Día de los Difuntos — recordando a quienes nos precedieron.</div>
+  @endif
 
   <!-- Barra superior -->
   <div class="bg-vicente-dark text-gray-300 text-sm py-2 hidden md:block">
@@ -34,12 +87,17 @@
   </div>
 
   <!-- Navegación principal (Sticky con efecto Glass) -->
-  <header id="navbar" class="bg-white/90 backdrop-blur-md shadow-sm sticky top-0 z-50 transition-all duration-300">
+  <header id="navbar" class="relative bg-white/90 backdrop-blur-md shadow-sm sticky top-0 z-50 transition-all duration-300">
     <div class="container mx-auto px-4 py-3 flex justify-between items-center">
       <div class="flex items-center">
         <img src="{{ asset('app-resources/img/logos/ue-vicente-leon.jpg') }}" alt="Escudo Vicente León" class="h-14 mr-4 rounded-full shadow-sm">
         <div>
           <h1 class="text-lg font-bold text-gray-800 leading-tight">UNIDAD EDUCATIVA<br><span class="text-vicente-red">VICENTE LEÓN</span></h1>
+          <p class="mt-1 flex items-center gap-1 text-[11px] leading-none text-vicente-red">
+            <span class="text-sm font-bold">{{ $yearsInstitucion }}</span>
+             <span> </span>
+            <span> años de historia</span>
+          </p>
         </div>
       </div>
       
@@ -99,7 +157,37 @@
   <section id="inicio" class="hero-bg text-white py-36 md:py-48 relative overflow-hidden">
     <div class="container mx-auto px-4 text-center relative z-10">
       <h2 class="text-4xl md:text-6xl lg:text-7xl font-bold mb-6 font-serif drop-shadow-lg tracking-tight">EDUCACIÓN CON <span class="text-vicente-gold">EXCELENCIA</span></h2>
-      <p class="text-lg md:text-2xl mb-10 max-w-3xl mx-auto font-light leading-relaxed">Formamos líderes con valores, pensamiento crítico y compromiso social</p>
+      <p class="text-lg md:text-2xl mb-6 max-w-3xl mx-auto font-light leading-relaxed">Formamos líderes con valores, pensamiento crítico y compromiso social</p>
+
+      @if ($theme === 'aniversario')
+        <div class="tema-greeting">
+          <div class="aniversario-years">{{ $yearsInstitucion }}</div>
+          <div class="aniversario-label">AÑOS DE HISTORIA</div>
+          <h3>¡FELIZ ANIVERSARIO, VICENTE LEÓN!</h3>
+          <p>Celebramos el legado del prócer Vicente León y la formación de generaciones comprometidas con el futuro.</p>
+          <span>Inmortal Juventud Adelante</span>
+          @if ($day === 24)
+            <small class="pichincha-note">24 de mayo de 1822 — Conmemoramos la Batalla de Pichincha.</small>
+          @endif
+        </div>
+      @elseif ($theme === 'latacunga' && $month === 6)
+        <div class="tema-greeting">
+          <div class="latacunga-symbol" aria-hidden="true">☀ 🌽</div>
+          <h3>¡FIESTAS DE LATACUNGA!</h3>
+          <p>Celebramos la cosecha, el sol y la identidad de nuestra tierra en las fiestas de Inti Raymi y Corpus Christi.</p>
+        </div>
+      @elseif ($theme === 'christmas')
+        <div class="tema-greeting">
+          <div class="christmas-icon" aria-hidden="true">✦ 🎄 ✦</div>
+          <h3>¡FELIZ NAVIDAD!</h3>
+          <p>
+            Que la paz, la esperanza y la unión familiar acompañen
+            a todos los hogares de nuestra comunidad educativa.
+          </p>
+          <span>Inmortal Juventud Adelante</span>
+        </div>
+      @endif
+
       <div class="flex flex-col sm:flex-row justify-center gap-4">
         <a href="#admisiones" class="bg-vicente-gold text-gray-900 font-bold px-10 py-4 rounded-lg shadow-xl hover:bg-yellow-500 hover:-translate-y-1 transition-all duration-300 text-lg">
           ADMISIONES {{ date('Y') }}
@@ -396,6 +484,17 @@
 
   <!-- Footer -->
   <footer class="bg-vicente-dark text-white pt-16 pb-8">
+    @if ($theme === 'aniversario')
+      <div class="tema-footer-message">{{ $yearsInstitucion }} AÑOS DE EXCELENCIA · Desde 1840</div>
+    @elseif ($theme === 'latacunga' && $month === 6)
+      <div class="tema-footer-message">¡VIVA LATACUNGA! · Inti Raymi y Corpus Christi</div>
+    @elseif ($theme === 'christmas')
+      <div class="tema-footer-message">
+        <div>🎄 FELIZ NAVIDAD Y PRÓSPERO AÑO NUEVO 🎄</div>
+        <p>Unidad Educativa Vicente León</p>
+      </div>
+    @endif
+
     <div class="container mx-auto px-4">
       <div class="grid md:grid-cols-4 gap-10 mb-12">
         <div>

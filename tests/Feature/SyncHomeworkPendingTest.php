@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Academic\SaveGradeAction;
 use App\Jobs\SyncHomeworkPendingForActivity;
+use App\Models\Academic\GradeBook\Summaries\Subjects\Activity;
 use App\Models\StudentManagement\Academics\HomeworkPending;
 
 function homeworkPendingContext(): array
@@ -87,4 +88,17 @@ it('actualiza de presentado a pendiente cuando se borra la nota', function (): v
     // Al borrar la nota, el estudiante vuelve a la lista de pendientes
     // (no debe duplicarse).
     expect($pending)->toBe(3);
+});
+
+it('no crea tareas pendientes cuando la actividad aun no vence', function (): void {
+    $context = homeworkPendingContext();
+    $this->actingAs($context['teacher']->user);
+
+    Activity::query()->findOrFail($context['activity']->id)->update([
+        'date' => now()->addDay()->toDateString(),
+    ]);
+
+    app(SaveGradeAction::class)((int) $context['activity']->id, (int) $context['students'][0]->id, 9);
+
+    expect(HomeworkPending::where('activity_id', $context['activity']->id)->count())->toBe(0);
 });

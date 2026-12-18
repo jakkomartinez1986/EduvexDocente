@@ -233,7 +233,7 @@
         </table>
 
         <div class="legend">
-            A+ = Excelente (35-36) · A- = Excelente (33-34) · B+ = Bueno (30-32) · B- = Bueno (27-29) · C+ = Regular (20-26) · C- = Regular (18-19) · D+ = En proceso (15-17) · D- = En proceso (13-14) · E+ = Incipiente (11-12) · E- = Incipiente (0-10)
+            A+, A-, B+, B-, C+, C-, D+, D-, E+, E-
         </div>
     @endif
 

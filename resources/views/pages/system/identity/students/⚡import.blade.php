@@ -6,7 +6,9 @@ use App\Imports\StudentsImport;
 use App\Models\Setting\EducationalSettings\Grade;
 use App\Models\Setting\EducationalSettings\Nivel;
 use App\Models\Setting\EducationalSettings\Shift;
+use App\Support\ImportStorage;
 use Flux\Flux;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -135,18 +137,24 @@ new #[Title('Importar Estudiantes')] class extends Component {
         $this->validate();
 
         try {
-            $this->storedPath = $this->file->store('imports', 'local');
-            $fullPath = storage_path('app/private/' . $this->storedPath);
+            $this->storedPath = ImportStorage::store($this->file);
 
             $import = new StudentsImport(previewOnly: true, gradeId: $this->gradeId);
-            Excel::import($import, $fullPath);
+            ImportStorage::withLocalCopy($this->storedPath, fn (string $localPath) => Excel::import($import, $localPath));
 
             $this->previewData = $import->getRows();
             $this->totalRows = $import->getTotalRows();
             $this->validRows = $import->getValidRows();
             $this->errorRows = $import->getErrorRows();
             $this->showPreview = true;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Fallo al procesar la importación de estudiantes.', [
+                'disk' => ImportStorage::diskName(),
+                'grade_id' => $this->gradeId,
+                'stored_path' => $this->storedPath,
+                'exception' => $e,
+            ]);
+
             $this->errorMessage = 'Error al procesar el archivo: ' . $e->getMessage();
         }
     }
@@ -157,18 +165,24 @@ new #[Title('Importar Estudiantes')] class extends Component {
         $this->importing = true;
 
         try {
-            $fullPath = storage_path('app/private/' . $this->storedPath);
             $import = new StudentsImport(previewOnly: false, gradeId: $this->gradeId);
-            Excel::import($import, $fullPath);
+            ImportStorage::withLocalCopy($this->storedPath, fn (string $localPath) => Excel::import($import, $localPath));
 
-            @unlink($fullPath);
+            ImportStorage::delete($this->storedPath);
 
             Flux::toast(
                 variant: 'success',
                 text: "Importacion completada. Registros procesados: {$this->totalRows}, validos: {$this->validRows}, con errores: {$this->errorRows}."
             );
             $this->redirect(route('system.identity.students.index'), navigate: true);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Fallo al confirmar la importación de estudiantes.', [
+                'disk' => ImportStorage::diskName(),
+                'grade_id' => $this->gradeId,
+                'stored_path' => $this->storedPath,
+                'exception' => $e,
+            ]);
+
             $this->importing = false;
             $this->errorMessage = 'Error al importar: ' . $e->getMessage();
         }
@@ -176,9 +190,8 @@ new #[Title('Importar Estudiantes')] class extends Component {
 
     public function resetImport(): void
     {
-        if ($this->storedPath && file_exists(storage_path('app/private/' . $this->storedPath))) {
-            @unlink(storage_path('app/private/' . $this->storedPath));
-        }
+        ImportStorage::delete($this->storedPath);
+
         $this->reset(['file', 'storedPath', 'previewData', 'totalRows', 'validRows', 'errorRows', 'showPreview', 'importing', 'errorMessage']);
     }
 }; ?>
@@ -264,7 +277,7 @@ new #[Title('Importar Estudiantes')] class extends Component {
                         <option value="">-- {{ __('Seleccionar grado') }} --</option>
                         @foreach($this->grades as $grade)
                             <option value="{{ $grade->id }}" @selected($this->gradeId === $grade->id)>
-                                {{ $grade->grade_name }} {{ $grade->section ? '/ '.$grade->section : '' }}
+                                {{ $grade->grade_name }} - {{ $grade->section ?? '' }} - {{ $grade->nivel?->shift?->shift_name ?? '' }}
                             </option>
                         @endforeach
                     </flux:select>
@@ -338,6 +351,18 @@ new #[Title('Importar Estudiantes')] class extends Component {
                     </form>
                 </div>
             </div>
+
+            @if ($this->errorMessage)
+                <div class="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-4 mb-4">
+                    <div class="flex gap-3">
+                        <flux:icon.exclamation-circle class="text-red-500 shrink-0 mt-0.5" />
+                        <div class="text-sm text-red-700 dark:text-red-300">
+                            <p class="font-medium">{{ __('Error al importar') }}</p>
+                            <p>{{ $this->errorMessage }}</p>
+                        </div>
+                    </div>
+                </div>
+            @endif
 
             <div class="flex gap-4 mb-4">
                 <flux:badge color="blue">{{ __('Total') }}: {{ $this->totalRows }}</flux:badge>

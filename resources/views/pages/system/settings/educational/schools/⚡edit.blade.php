@@ -98,7 +98,7 @@ new #[Title('Editar Colegio')] class extends Component {
 
     protected function storeLogo($file, ?string $oldPath): string
     {
-        $path = $file->store('schools/logos', MediaStorage::diskName());
+        $path = MediaStorage::store($file, 'schools/logos');
 
         if ($oldPath) {
             MediaStorage::delete($oldPath);

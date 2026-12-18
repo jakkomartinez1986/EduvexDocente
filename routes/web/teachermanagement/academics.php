@@ -1,11 +1,12 @@
 <?php
 
+use App\Http\Controllers\Web\System\Teacher\GradebookExcelController;
 use App\Http\Controllers\Web\System\Teacher\GradebookPdfController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified'])->group(function () {
 
-    // ── Horario (ClassSchedule) ──
+    // â”€â”€ Horario (ClassSchedule) â”€â”€
     Route::prefix('system/teacher/schedules')->name('admin.teacher.schedule.')->group(function () {
         Route::livewire('/', 'pages::system.teacher.schedules.index')->name('index');
         Route::livewire('/timeline', 'pages::system.teachers-management.teachers.schedules.timeline')->name('timeline');
@@ -15,7 +16,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('/{id}/incidents', 'system.teacher.schedules.incidents')->name('incidents');
     });
 
-    // ── Observaciones de Clase (ClassObservation) ──
+    // â”€â”€ Observaciones de Clase (ClassObservation) â”€â”€
     Route::prefix('system/teacher/observations')->name('admin.teacher.observations.')->group(function () {
         Route::livewire('/', 'system.teacher.observations.index')->name('index');
         Route::livewire('/create', 'system.teacher.observations.create')->name('create');
@@ -23,7 +24,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('/{id}/edit', 'system.teacher.observations.edit')->name('edit');
     });
 
-    // ── Asistencias (Attendance) ──
+    // â”€â”€ Asistencias (Attendance) â”€â”€
     Route::prefix('system/teacher/attendances')->name('admin.teacher.attendances.')->group(function () {
         Route::livewire('/', 'system.teacher.attendances.index')->name('index');
         Route::livewire('/create', 'system.teacher.attendances.create')->name('create');
@@ -31,7 +32,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('/{id}/edit', 'system.teacher.attendances.edit')->name('edit');
     });
 
-    // ── Bloques de Evaluacion (AssessmentBlock) ──
+    // â”€â”€ Bloques de Evaluacion (AssessmentBlock) â”€â”€
     Route::prefix('system/summaries/assessment-blocks')->name('admin.summaries.assessment-blocks.')->group(function () {
         Route::livewire('/', 'system.teacher.assessment-blocks.index')->name('index');
         Route::livewire('/create', 'system.teacher.assessment-blocks.create')->name('create');
@@ -39,7 +40,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('/{id}/edit', 'system.teacher.assessment-blocks.edit')->name('edit');
     });
 
-    // ── Libro de Calificaciones (GradeBook) ──
+    // â”€â”€ Libro de Calificaciones (GradeBook) â”€â”€
     Route::prefix('system/summaries/gradebook')->name('admin.summaries.gradebook.')->group(function () {
         Route::livewire('/', 'pages::system.teachers-management.teachers.gradebook.index')->name('index');
 
@@ -50,62 +51,69 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/supletorio-report', [GradebookPdfController::class, 'supletorioReport'])->name('supletorio-report');
             Route::get('/qualitative-report', [GradebookPdfController::class, 'qualitativeReport'])->name('qualitative-report');
         });
+
+        Route::prefix('excel')->name('excel.')->group(function () {
+            Route::get('/formative', [GradebookExcelController::class, 'formative'])->name('formative');
+            Route::get('/summative', [GradebookExcelController::class, 'summative'])->name('summative');
+            Route::get('/all-summative', [GradebookExcelController::class, 'allSummative'])->name('all-summative');
+        });
     });
 
-    // ── Horario del Grado (Tutor) ──
+    // â”€â”€ Horario del Grado (Tutor) â”€â”€
     Route::prefix('system/teacher/tutor-schedule')->name('admin.teacher.tutor-schedule.')->group(function () {
         Route::livewire('/', 'pages::system.teachers-management.tutors.schedule.index')->name('index');
     });
 
-    // ── Mis Estudiantes (Tutor) ──
+    // â”€â”€ Mis Estudiantes (Tutor) â”€â”€
     Route::prefix('system/teacher/tutor-students')->name('admin.teacher.tutor-students.')->group(function () {
         Route::livewire('/', 'pages::system.teachers-management.tutors.students.index')->name('index');
     });
 
-    // ── Representantes del Grado (Tutor) ──
+    // â”€â”€ Representantes del Grado (Tutor) â”€â”€
     Route::prefix('system/teacher/tutor-representatives')->name('admin.teacher.tutor-representatives.')->group(function () {
         Route::livewire('/', 'pages::system.teachers-management.tutors.representatives.index')->name('index');
     });
 
-    // ── Justificaciones (Tutor) ──
+    // â”€â”€ Justificaciones (Tutor) â”€â”€
     Route::prefix('system/teacher/tutor-justifications')->name('admin.teacher.tutor-justifications.')->group(function () {
         Route::livewire('/', 'pages::system.teachers-management.tutors.justifications.index')->name('index');
         Route::livewire('/{id}', 'pages::system.teachers-management.tutors.justifications.show')->name('show');
     });
 
-    // ── Libro de Asistencias del Grado (Tutor) ──
+    // â”€â”€ Libro de Asistencias del Grado (Tutor) â”€â”€
     Route::prefix('system/teacher/tutor-attendance-book')->name('admin.teacher.tutor-attendance-book.')->group(function () {
         Route::livewire('/', 'pages::system.teachers-management.tutors.attendance-book.index')->name('index');
     });
 
-    // ── Reportes de Notas del Tutor ──
+    // â”€â”€ Reportes de Notas del Tutor â”€â”€
     Route::prefix('system/teacher/tutor-grade-reports')->name('admin.teacher.tutor-grade-reports.')->group(function () {
         Route::livewire('/', 'pages::system.teachers-management.tutors.reports.index')->name('index');
         Route::get('/pdf/student-report', [GradebookPdfController::class, 'tutorStudentReport'])->name('pdf.student-report');
         Route::get('/pdf/student-report-trimester', [GradebookPdfController::class, 'tutorStudentReportByTrimester'])->name('pdf.student-report-trimester');
         Route::get('/pdf/student-formative-trimester', [GradebookPdfController::class, 'tutorStudentFormativeByTrimester'])->name('pdf.student-formative-trimester');
         Route::get('/pdf/all-students-trimester', [GradebookPdfController::class, 'tutorAllStudentsTrimesterReport'])->name('pdf.all-students-trimester');
+        Route::get('/pdf/all-students-formative-partial', [GradebookPdfController::class, 'tutorAllStudentsFormativePartialReport'])->name('pdf.all-students-formative-partial');
         Route::get('/pdf/student-annual-report', [GradebookPdfController::class, 'studentAnnualReport'])->name('pdf.student-annual-report');
         Route::get('/pdf/student-trimester-report', [GradebookPdfController::class, 'studentTrimesterReport'])->name('pdf.student-trimester-report');
     });
 
-    // ── Libro de Asistencias (Attendance Book) ──
+    // â”€â”€ Libro de Asistencias (Attendance Book) â”€â”€
     Route::prefix('system/teacher/attendance-book')->name('admin.teacher.attendance-book.')->group(function () {
         Route::livewire('/', 'pages::system.teachers-management.teachers.attendances.attendance-book.index')->name('index');
         Route::livewire('/{id}', 'pages::system.teachers-management.teachers.attendances.attendance-book.show')->name('show');
     });
 
-    // ── Registro de Asistencia (Attendance Register) ──
+    // â”€â”€ Registro de Asistencia (Attendance Register) â”€â”€
     Route::prefix('system/teacher/attendance-register')->name('admin.teacher.attendance-register.')->group(function () {
         Route::livewire('/', 'pages::system.teachers-management.teachers.attendances.attendance-register.index')->name('index');
     });
 
-    // ── Recuperaciones (ActivityRecovery) ──
+    // â”€â”€ Recuperaciones (ActivityRecovery) â”€â”€
     Route::prefix('system/teacher/recoveries')->name('admin.teacher.recoveries.')->group(function () {
         Route::livewire('/', 'pages::system.teachers-management.teachers.recoveries.index')->name('index');
     });
 
-    // ── Actividades (Activity) ──
+    // â”€â”€ Actividades (Activity) â”€â”€
     Route::prefix('system/summaries/activities')->name('admin.summaries.activities.')->group(function () {
         Route::livewire('/', 'system.teacher.activities.index')->name('index');
         Route::livewire('/create', 'system.teacher.activities.create')->name('create');

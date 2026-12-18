@@ -19,6 +19,7 @@ use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\User;
 use App\Services\Academic\PdfReportCache;
 use App\Services\AcademicYearService;
+use App\Services\TeacherManagement\GradebookCache;
 use Closure;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
@@ -37,12 +38,13 @@ final class RecoveriesService
 {
     public const PASSING_GRADE = 7.0;
 
-    public const EXAM_MAX_SCORE = 20.0;
+    public const EXAM_MAX_SCORE = 10.0;
 
     public function __construct(
         private readonly AcademicYearService $academicYearService,
         private readonly PdfReportCache $pdfCache,
         private readonly GradeRegistrationService $gradeRegistrationService,
+        private readonly GradebookCache $gradebookCache,
     ) {}
 
     /**
@@ -410,6 +412,14 @@ final class RecoveriesService
         $this->pdfCache->invalidateForSubjectGrade((int) $recovery->subject_id, (int) $recovery->grade_id);
         $this->pdfCache->invalidateForTeacher((int) $teacher->id);
         $this->pdfCache->invalidateForStudent((int) $recovery->student_id);
+
+        $this->gradebookCache->forget(
+            (int) $recovery->year_id,
+            (int) $recovery->subject_id,
+            (int) $recovery->grade_id,
+            (int) $teacher->id,
+            (int) $recovery->trimester_id,
+        );
     }
 
     /**

@@ -29,6 +29,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Import Filesystem Disk
+    |--------------------------------------------------------------------------
+    |
+    | Optional dedicated disk for temporary Excel imports. Defaults to the
+    | application's default disk. Prefer a private bucket when available; the
+    | file contents are encrypted at rest regardless.
+    |
+    */
+
+    'import_disk' => env('FILESYSTEM_IMPORT_DISK'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |

@@ -4,7 +4,7 @@
 @endphp
 
 @if($activeBlock)
-    <div wire:key="view-block-detail" class="mb-4">
+    <div wire:key="view-block-detail-{{ $activeBlock->id }}-{{ $selectedSubjectId }}-{{ $selectedGradeId }}-{{ $selectedTrimesterId }}" class="mb-4">
         <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 overflow-hidden">
             <div class="flex items-center justify-between px-5 py-4 bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-700">
                 <div>
@@ -12,6 +12,9 @@
                         <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100">
                             {{ $activeBlock->name ?? 'Bloque #' . $activeBlock->id }}
                         </h3>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400">
+                            {{ match((int) ($activeBlock->numero_parcial ?? 1)) { 1 => 'Parcial I', 2 => 'Parcial II', 3 => 'Parcial III', default => 'Parcial I' } }}
+                        </span>
                         @if($activeBlock->internal_percentage)
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
                                 {{ $activeBlock->internal_percentage }}%
@@ -127,13 +130,23 @@
                                         $grade = $activity->grades->firstWhere('student_id', $student->id);
                                         $val = $grade?->grade;
                                     @endphp
-                                    <td class="px-2 py-2 text-center">
+                                                                        <td class="px-2 py-2 text-center">
+                                        @php $isSaved = isset($this->savedGradeKeys[$activity->id.'_'.$student->id]); $isInvalid = isset($this->invalidGradeKeys[$activity->id.'_'.$student->id]); @endphp
                                         @if($this->isGradingOpen())
-                                            <input type="number" min="0" max="10" step="0.1"
-                                                   class="w-14 px-1 py-1 border border-zinc-200 dark:border-zinc-600 rounded text-xs font-mono text-center bg-white dark:bg-zinc-800 focus:outline-2 focus:outline-blue-500"
-                                                   value="{{ $val ?? '' }}"
-                                                   placeholder="—"
-                                                   wire:change="saveGrade({{ $activity->id }}, {{ $student->id }}, $event.target.value)">
+                                            <div class="inline-flex items-center gap-1">
+                                                <input type="number" min="0" max="10" step="0.1"
+                                                       class="w-14 px-1 py-1 border rounded text-xs font-mono text-center bg-white dark:bg-zinc-800 focus:outline-2 focus:outline-blue-500 {{ $isInvalid ? 'border-red-500 ring-1 ring-red-400' : ($isSaved ? 'border-emerald-500 ring-1 ring-emerald-400' : 'border-zinc-200 dark:border-zinc-600') }}"
+                                                       value="{{ $val ?? '' }}"
+                                                       placeholder="-"
+                                                       title="{{ $isInvalid ? __('Valor invalido (0-10)') : ($isSaved ? __('Guardado') : '') }}"
+                                                       wire:key="grade-{{ $activity->id }}-{{ $student->id }}-{{ $selectedSubjectId }}-{{ $selectedGradeId }}"
+                                                       wire:change="saveGrade({{ $activity->id }}, {{ $student->id }}, $event.target.value)">
+                                                @if($isInvalid)
+                                                    <flux:icon.x-circle class="size-4 text-red-500" />
+                                                @elseif($isSaved)
+                                                    <flux:icon.check-circle class="size-4 text-emerald-500" />
+                                                @endif
+                                            </div>
                                         @else
                                             <span class="font-mono text-xs {{ match(true) {
                                                 $val !== null && $val >= 7 => 'text-emerald-700',
@@ -141,7 +154,7 @@
                                                 $val !== null => 'text-red-700',
                                                 default => 'text-zinc-300',
                                             } }}">
-                                                {{ $val ?? '—' }}
+                                                {{ $val ?? '-' }}
                                             </span>
                                         @endif
                                     </td>

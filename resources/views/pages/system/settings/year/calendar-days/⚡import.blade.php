@@ -6,10 +6,13 @@ use App\Exports\CalendarDaysTemplateExport;
 use App\Imports\CalendarDaysImport;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Services\AcademicYearService;
+use App\Support\ImportStorage;
 use Flux\Flux;
+use Illuminate\Support\Facades\Log;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Maatwebsite\Excel\Excel as ExcelWriter;
 use Maatwebsite\Excel\Facades\Excel;
 
 new #[Title('Importar Calendario')] class extends Component {
@@ -64,18 +67,24 @@ new #[Title('Importar Calendario')] class extends Component {
         $this->validate();
 
         try {
-            $this->storedPath = $this->file->store('imports', 'local');
-            $fullPath = storage_path('app/private/' . $this->storedPath);
+            $this->storedPath = ImportStorage::store($this->file);
 
             $import = new CalendarDaysImport(previewOnly: true, yearId: $this->yearId);
-            Excel::import($import, $fullPath);
+            ImportStorage::withLocalCopy($this->storedPath, fn (string $localPath) => Excel::import($import, $localPath));
 
             $this->previewData = $import->getRows();
             $this->totalRows = $import->getTotalRows();
             $this->validRows = $import->getValidRows();
             $this->errorRows = $import->getErrorRows();
             $this->showPreview = true;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Fallo al procesar la importación de calendario.', [
+                'disk' => ImportStorage::diskName(),
+                'year_id' => $this->yearId,
+                'stored_path' => $this->storedPath,
+                'exception' => $e,
+            ]);
+
             $this->errorMessage = 'Error al procesar el archivo: ' . $e->getMessage();
         }
     }
@@ -86,45 +95,45 @@ new #[Title('Importar Calendario')] class extends Component {
         $this->importing = true;
 
         try {
-            $fullPath = storage_path('app/private/' . $this->storedPath);
             $import = new CalendarDaysImport(previewOnly: false, yearId: $this->yearId);
-            Excel::import($import, $fullPath);
+            ImportStorage::withLocalCopy($this->storedPath, fn (string $localPath) => Excel::import($import, $localPath));
 
-            @unlink($fullPath);
+            ImportStorage::delete($this->storedPath);
 
             Flux::toast(
                 variant: 'success',
                 text: "Importacion completada. Registros procesados: {$this->totalRows}, validos: {$this->validRows}, con errores: {$this->errorRows}."
             );
             $this->redirect(route('admin.settings.calendar-scolars.index'), navigate: true);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            Log::error('Fallo al confirmar la importación de calendario.', [
+                'disk' => ImportStorage::diskName(),
+                'year_id' => $this->yearId,
+                'stored_path' => $this->storedPath,
+                'exception' => $e,
+            ]);
+
             $this->importing = false;
             $this->errorMessage = 'Error al importar: ' . $e->getMessage();
         }
     }
 
-    public function downloadTemplate(): \Symfony\Component\HttpFoundation\Response
+    public function downloadTemplate(): \Symfony\Component\HttpFoundation\StreamedResponse
     {
         $fileName = 'plantilla_calendario_' . date('Y-m-d') . '.xlsx';
-        $fullPath = storage_path('app/private/' . $fileName);
+        $contents = Excel::raw(new CalendarDaysTemplateExport, ExcelWriter::XLSX);
 
-        if (!file_exists($fullPath)) {
-            Excel::store(new CalendarDaysTemplateExport, $fileName, 'private');
-        }
-
-        $headers = [
+        return response()->streamDownload(function () use ($contents): void {
+            echo $contents;
+        }, $fileName, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
-        ];
-
-        return response()->download($fullPath, $fileName, $headers);
+        ]);
     }
 
     public function resetImport(): void
     {
-        if ($this->storedPath && file_exists(storage_path('app/private/' . $this->storedPath))) {
-            @unlink(storage_path('app/private/' . $this->storedPath));
-        }
+        ImportStorage::delete($this->storedPath);
+
         $this->reset(['file', 'storedPath', 'previewData', 'totalRows', 'validRows', 'errorRows', 'showPreview', 'importing', 'errorMessage']);
     }
 }; ?>
@@ -230,6 +239,18 @@ new #[Title('Importar Calendario')] class extends Component {
                     </form>
                 </div>
             </div>
+
+            @if ($this->errorMessage)
+                <div class="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-4 mb-4">
+                    <div class="flex gap-3">
+                        <flux:icon.exclamation-circle class="text-red-500 shrink-0 mt-0.5" />
+                        <div class="text-sm text-red-700 dark:text-red-300">
+                            <p class="font-medium">{{ __('Error al importar') }}</p>
+                            <p>{{ $this->errorMessage }}</p>
+                        </div>
+                    </div>
+                </div>
+            @endif
 
             <div class="flex gap-4 mb-4">
                 <flux:badge color="blue">{{ __('Total') }}: {{ $this->totalRows }}</flux:badge>

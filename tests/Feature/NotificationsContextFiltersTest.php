@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\Setting\EducationalSettings\Grade;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -334,6 +335,19 @@ test('seleccionar grado carga solo los paralelos de ese grado', function () {
     expect($paraleloIds)->toContain($ctx['grade_bach_a_id'])
         ->and($paraleloIds)->toContain($ctx['grade_bach_b_id'])
         ->and($paraleloIds)->not->toContain($ctx['grade_primaria_a_id']);
+});
+
+test('el selector de paralelo muestra grado, seccion y jornada', function () {
+    $ctx = seedFilterSchoolContext();
+    $this->actingAs(filtersAdminUser());
+
+    $grade = Grade::with('nivel.shift')->findOrFail($ctx['grade_bach_a_id']);
+    $label = $grade->grade_name.' - '.$grade->section.' - '.$grade->nivel->shift->shift_name;
+
+    filterComponent()
+        ->set('selectedNivelId', (int) $ctx['nivel_bachillerato_id'])
+        ->set('selectedGradeName', $grade->grade_name)
+        ->assertSee($label);
 });
 
 test('seleccionar paralelo carga solo las asignaturas dictadas en el ano activo', function () {

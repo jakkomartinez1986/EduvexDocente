@@ -205,6 +205,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
         }
 
         return Grade::query()
+            ->with('nivel.shift')
             ->where('nivel_id', $this->selectedNivelId)
             ->where('grade_name', $this->selectedGradeName)
             ->where('status', 1)
@@ -705,7 +706,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
                     <flux:select.option value="">{{ __('Todos los paralelos') }}</flux:select.option>
                     @foreach($this->paralelos as $paralelo)
                         <flux:select.option value="{{ $paralelo->id }}">
-                            {{ filled($paralelo->section) ? __('Paralelo').' '.$paralelo->section : $paralelo->grade_name }}
+                            {{ $paralelo->grade_name }} - {{ $paralelo->section ?? '' }} - {{ $paralelo->nivel?->shift?->shift_name ?? '' }}
                         </flux:select.option>
                     @endforeach
                 @endif

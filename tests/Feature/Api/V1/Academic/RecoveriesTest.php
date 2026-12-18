@@ -192,7 +192,7 @@ it('valida los parámetros del listado recuperable', function (): void {
         ->assertJsonValidationErrors(['subject_id', 'grade_id', 'trimester_id']);
 });
 
-it('lista estudiantes recuperables del examen con máximo de 20 puntos', function (): void {
+it('lista estudiantes recuperables del examen con máximo de 10 puntos', function (): void {
     $context = recoveriesContext();
     [$low, $ok] = $context['students'];
 
@@ -212,7 +212,7 @@ it('lista estudiantes recuperables del examen con máximo de 20 puntos', functio
     $response->assertOk()
         ->assertJsonPath('data.context.type', 'exam');
 
-    expect((float) $response->json('data.context.max_score'))->toBe(20.0);
+    expect((float) $response->json('data.context.max_score'))->toBe(10.0);
 
     $rows = collect($response->json('data.students'));
 
@@ -435,7 +435,7 @@ it('registra una recuperación de examen calculando final y número de intento',
     expect($created->json('data.exam_recovery.final_grade'))->toEqual(7.0);
     expect((int) ExamRecovery::query()->first()->recorded_by)->toBe($user->id);
 
-    // Fuera de rango (máximo 20): rechazado por validación.
+    // Fuera de rango (máximo 10): rechazado por validación.
     $this->postJson('/api/v1/recoveries/exams', [...$payload, 'recovery_grade' => 25], $headers)
         ->assertStatus(422)
         ->assertJsonValidationErrors(['recovery_grade']);
