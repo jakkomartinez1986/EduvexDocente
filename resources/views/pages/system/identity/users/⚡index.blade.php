@@ -1,10 +1,12 @@
 <?php
 declare(strict_types=1);
 
+use App\Actions\Identity\ArchiveTeacherUserAction;
 use App\Models\User;
 use App\Services\Identity\SuperAdminService;
 use App\Services\Identity\UserPasswordResetService;
 use Flux\Flux;
+use Illuminate\Auth\Access\AuthorizationException;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -46,7 +48,7 @@ new #[Title('Usuarios')] class extends Component {
     #[On('execute-toggle-user')]
     public function executeToggleUser(array $params): void
     {
-        $user = User::find($params['id']);
+        $user = User::query()->whereNull('archived_at')->find($params['id']);
         if ($user) {
             $this->toggleStatus($user);
         }
@@ -60,7 +62,7 @@ new #[Title('Usuarios')] class extends Component {
             return;
         }
 
-        $user = User::find($id);
+        $user = User::query()->whereNull('archived_at')->find($id);
         if (! $user) {
             return;
         }
@@ -81,7 +83,7 @@ new #[Title('Usuarios')] class extends Component {
             return;
         }
 
-        $user = User::find($params['id']);
+        $user = User::query()->whereNull('archived_at')->find($params['id']);
         if (! $user) {
             return;
         }
@@ -94,9 +96,130 @@ new #[Title('Usuarios')] class extends Component {
         );
     }
 
+    public function confirmArchiveUser(int $id): void
+    {
+        $actor = auth()->user();
+
+        if (! $actor instanceof User || ! $this->canManageUsers($actor)) {
+            Flux::toast(variant: 'danger', text: __('No tienes permisos para eliminar usuarios.'));
+
+            return;
+        }
+
+        $user = User::query()
+            ->whereNull('archived_at')
+            ->with(['roles', 'teacher'])
+            ->find($id);
+
+        if (! $user) {
+            Flux::toast(variant: 'danger', text: __('No se encontró una cuenta activa para eliminar.'));
+
+            return;
+        }
+
+        $error = $this->archiveError($user, $actor);
+        if ($error !== null) {
+            Flux::toast(variant: 'danger', text: __($error));
+
+            return;
+        }
+
+        $this->dispatch(
+            'showConfirm',
+            message: "Se eliminará el acceso de {$user->fullname}, se dará de baja su perfil docente y se conservarán sus datos e historial. El DNI y el correo no podrán reutilizarse. ¿Continuar?",
+            eventName: 'execute-archive-user',
+            eventParams: ['id' => $user->id]
+        )->to('confirm-action');
+    }
+
+    #[On('execute-archive-user')]
+    public function executeArchiveUser(array $params): void
+    {
+        $actor = auth()->user();
+
+        if (! $actor instanceof User || ! $this->canManageUsers($actor)) {
+            Flux::toast(variant: 'danger', text: __('No tienes permisos para eliminar usuarios.'));
+
+            return;
+        }
+
+        $id = filter_var($params['id'] ?? null, FILTER_VALIDATE_INT);
+        if ($id === false || $id < 1) {
+            Flux::toast(variant: 'danger', text: __('El identificador del usuario no es válido.'));
+
+            return;
+        }
+
+        $user = User::query()
+            ->whereNull('archived_at')
+            ->with(['roles', 'teacher'])
+            ->find($id);
+
+        if (! $user) {
+            Flux::toast(variant: 'danger', text: __('No se encontró una cuenta activa para eliminar.'));
+
+            return;
+        }
+
+        $error = $this->archiveError($user, $actor);
+        if ($error !== null) {
+            Flux::toast(variant: 'danger', text: __($error));
+
+            return;
+        }
+
+        try {
+            app(ArchiveTeacherUserAction::class)->handle($user, $actor);
+        } catch (AuthorizationException) {
+            Flux::toast(variant: 'danger', text: __('No tienes permisos para eliminar usuarios.'));
+
+            return;
+        } catch (DomainException $exception) {
+            Flux::toast(variant: 'danger', text: __($exception->getMessage()));
+
+            return;
+        }
+
+        $this->resetPage();
+        Flux::toast(variant: 'success', text: __('Usuario eliminado y perfil docente dado de baja. Se conservó su historial.'));
+    }
+
+    public function getCanManageUsersProperty(): bool
+    {
+        $actor = auth()->user();
+
+        return $actor instanceof User && $this->canManageUsers($actor);
+    }
+
     protected function canResetPasswords(): bool
     {
         return auth()->user()?->hasAnyRole(['ADMIN', 'SUPER-ADMIN']) ?? false;
+    }
+
+    protected function canManageUsers(User $actor): bool
+    {
+        return $actor->hasAnyRole(['ADMIN', SuperAdminService::ROLE_NAME]);
+    }
+
+    protected function archiveError(?User $user, User $actor): ?string
+    {
+        if (! $user) {
+            return 'No se encontró una cuenta activa para eliminar.';
+        }
+
+        if ($actor->is($user)) {
+            return 'No puedes eliminar tu propia cuenta.';
+        }
+
+        if ($user->roles->contains('name', SuperAdminService::ROLE_NAME)) {
+            return 'La cuenta SUPER-ADMIN está protegida y no se puede eliminar.';
+        }
+
+        if (! $user->teacher) {
+            return 'Solo se pueden eliminar cuentas con un perfil docente activo.';
+        }
+
+        return null;
     }
 
     public function getRecordsProperty()
@@ -104,7 +227,8 @@ new #[Title('Usuarios')] class extends Component {
         $managementRoles = ['DECE', 'INSPECTOR', 'RECTOR', 'VICERRECTOR','SUPER-ADMIN','ADMIN','DOCENTE'];
 
         return User::query()
-            ->with(['roles'])
+            ->whereNull('archived_at')
+            ->with(['roles', 'teacher'])
             ->where(function ($q) use ($managementRoles) {
                 $q->doesntHave('roles')
                     ->orWhereHas('roles', fn ($r) => $r->whereIn('name', $managementRoles));
@@ -123,6 +247,12 @@ new #[Title('Usuarios')] class extends Component {
 
     public function toggleStatus(User $user): void
     {
+        if ($user->archived_at !== null) {
+            Flux::toast(variant: 'danger', text: __('La cuenta eliminada no se puede reactivar desde esta acción.'));
+
+            return;
+        }
+
         if (app(SuperAdminService::class)->isSuperAdmin($user)) {
             Flux::toast(variant: 'danger', text: __('La cuenta del super administrador no se puede desactivar.'));
 
@@ -225,6 +355,9 @@ new #[Title('Usuarios')] class extends Component {
                                         <flux:menu.item href="{{ route('system.identity.users.show', $user->id) }}" wire:navigate icon="eye">{{ __('Ver') }}</flux:menu.item>
                                         <flux:menu.item href="{{ route('system.identity.users.edit', $user->id) }}" wire:navigate icon="pencil">{{ __('Editar') }}</flux:menu.item>
                                         <flux:menu.item wire:click="confirmResetPassword({{ $user->id }})" icon="key" variant="danger">{{ __('Resetear contraseña') }}</flux:menu.item>
+                                        @if ($this->canManageUsers && $user->teacher && ! $user->roles->contains('name', SuperAdminService::ROLE_NAME))
+                                            <flux:menu.item wire:click="confirmArchiveUser({{ $user->id }})" icon="trash" variant="danger">{{ __('Eliminar usuario') }}</flux:menu.item>
+                                        @endif
                                     </flux:menu>
                                 </flux:dropdown>
                             </td>

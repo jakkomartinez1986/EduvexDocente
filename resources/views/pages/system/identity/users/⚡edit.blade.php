@@ -22,7 +22,7 @@ new #[Title('Editar Usuario')] class extends Component {
 
     public function mount(int $id): void
     {
-        $this->user = User::findOrFail($id);
+        $this->user = User::query()->whereNull('archived_at')->findOrFail($id);
 
         $this->fill([
             'name' => $this->user->name,
@@ -113,6 +113,7 @@ new #[Title('Editar Usuario')] class extends Component {
 
     public function update(): void
     {
+        $this->user = User::query()->whereNull('archived_at')->findOrFail($this->user->id);
         $this->validate();
 
         $isSuperAdmin = $this->user->hasRole(SuperAdminService::ROLE_NAME);

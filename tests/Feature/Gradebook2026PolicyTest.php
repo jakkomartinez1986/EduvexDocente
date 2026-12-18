@@ -41,6 +41,7 @@ it('bloquea el parcial III formativo en media superior y bachillerato', function
     expect($service->allowsFormativePartial($grade->id, 1))->toBeTrue()
         ->and($service->allowsFormativePartial($grade->id, 2))->toBeTrue()
         ->and($service->allowsFormativePartial($grade->id, 3))->toBeFalse()
+        ->and($service->formativePartialsForGrade($grade->id))->toBe([1, 2])
         ->and($service->allowsSummative($grade->id))->toBeTrue();
 });
 
@@ -58,6 +59,7 @@ it('permite formativas y sumativa diferenciada en elemental', function (): void 
     $grade = makePolicyGrade('Educación_General_Básica_Elemental');
 
     expect($service->allowsFormativePartial($grade->id, 3))->toBeTrue()
+        ->and($service->formativePartialsForGrade($grade->id))->toBe([1, 2, 3])
         ->and($service->allowsSummative($grade->id))->toBeTrue();
 });
 
