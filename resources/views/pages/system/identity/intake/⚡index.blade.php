@@ -19,6 +19,7 @@ new #[Title('Compartir formulario de registro')] class extends Component {
     public ?int $gradeId = null;
     public ?int $yearId = null;
     public array $grades = [];
+    public string $accessContext = 'teacher';
     public string $linkType = 'student';
     public ?string $expiresAt = null;
     public ?int $maxUses = null;
@@ -32,18 +33,76 @@ new #[Title('Compartir formulario de registro')] class extends Component {
         $user = auth()->user();
 
         if ($user?->hasAnyRole(['ADMIN', 'SUPER-ADMIN'])) {
-            $this->grades = Grade::query()->orderBy('grade_name')->get(['id', 'grade_name'])->map(fn ($g) => ['id' => $g->id, 'name' => $g->grade_name])->all();
+            $this->accessContext = 'admin';
+            $this->grades = Grade::query()
+                ->with('nivel.shift')
+                ->where('status', 1)
+                ->orderBy('grade_name')
+                ->orderBy('section')
+                ->get()
+                ->map(fn (Grade $grade) => [
+                    'id' => $grade->id,
+                    'name' => $this->gradeLabel($grade),
+                ])
+                ->all();
             $this->gradeId = $this->grades[0]['id'] ?? null;
             return;
         }
 
+        $requestedContext = request()->query('context');
+        if ($requestedContext === 'tutor') {
+            abort_unless($user?->hasRole('TUTOR'), 403);
+            $this->accessContext = 'tutor';
+        } elseif ($requestedContext === 'teacher') {
+            abort_unless($user?->hasRole('DOCENTE'), 403);
+            $this->accessContext = 'teacher';
+        } elseif ($user?->hasRole('DOCENTE')) {
+            $this->accessContext = 'teacher';
+        } elseif ($user?->hasRole('TUTOR')) {
+            $this->accessContext = 'tutor';
+        } else {
+            abort(403);
+        }
+
         $teacher = $user?->teacher;
         if ($teacher && $this->yearId) {
-            $grade = $teacher->classSchedules()->where('year_id', $this->yearId)->with('grade')->first()?->grade;
-            $this->gradeId = $grade?->id;
+            $schedules = $teacher->classSchedules()
+                ->where('year_id', $this->yearId)
+                ->where('is_active', true)
+                ->when(
+                    $this->accessContext === 'tutor',
+                    fn ($query) => $query->whereHas(
+                        'subject',
+                        fn ($subjectQuery) => $subjectQuery->where('subject_name', 'like', '%Acompañamiento integral en el aula%'),
+                    ),
+                )
+                ->with('grade.nivel.shift')
+                ->get();
+
+            $this->grades = $schedules
+                ->map(fn ($schedule) => $schedule->grade)
+                ->filter()
+                ->unique('id')
+                ->sortBy(fn (Grade $grade) => $grade->grade_name.' '.$grade->section)
+                ->map(fn (Grade $grade) => [
+                    'id' => $grade->id,
+                    'name' => $this->gradeLabel($grade),
+                ])
+                ->values()
+                ->all();
+
+            $this->gradeId = $this->grades[0]['id'] ?? null;
         }
 
         abort_unless($this->gradeId && $this->yearId, 403);
+    }
+
+    private function gradeLabel(Grade $grade): string
+    {
+        $course = trim($grade->grade_name.' '.($grade->section ?? ''));
+        $shift = $grade->nivel?->shift?->shift_name;
+
+        return $shift ? $course.' · '.$shift : $course;
     }
 
     public function updatedGradeId(): void
@@ -83,7 +142,30 @@ new #[Title('Compartir formulario de registro')] class extends Component {
             return false;
         }
 
-        return $teacher->classSchedules()->where('grade_id', $gradeId)->where('year_id', $yearId)->exists();
+        if ($this->accessContext === 'teacher' && ! $user->hasRole('DOCENTE')) {
+            return false;
+        }
+
+        if ($this->accessContext === 'tutor' && ! $user->hasRole('TUTOR')) {
+            return false;
+        }
+
+        if (! in_array($this->accessContext, ['teacher', 'tutor'], true)) {
+            return false;
+        }
+
+        return $teacher->classSchedules()
+            ->where('grade_id', $gradeId)
+            ->where('year_id', $yearId)
+            ->where('is_active', true)
+            ->when(
+                $this->accessContext === 'tutor',
+                fn ($query) => $query->whereHas(
+                    'subject',
+                    fn ($subjectQuery) => $subjectQuery->where('subject_name', 'like', '%Acompañamiento integral en el aula%'),
+                ),
+            )
+            ->exists();
     }
 
     public function generateLink(StudentIntakeService $service): void
@@ -137,8 +219,13 @@ new #[Title('Compartir formulario de registro')] class extends Component {
 
     public function getSubmissionsProperty()
     {
+        if (! $this->gradeId || ! $this->yearId || ! $this->canManageContext($this->gradeId, $this->yearId)) {
+            return StudentIntakeSubmission::query()->whereRaw('1 = 0')->paginate(15);
+        }
+
         $query = StudentIntakeSubmission::query()
-            ->when($this->gradeId && $this->yearId, fn ($q) => $q->where('grade_id', $this->gradeId)->where('year_id', $this->yearId), fn ($q) => $q->whereRaw('1 = 0'))
+            ->where('grade_id', $this->gradeId)
+            ->where('year_id', $this->yearId)
             ->when($this->statusFilter !== 'all', fn ($q) => $q->where('status', $this->statusFilter))
             ->latest();
 
@@ -147,7 +234,7 @@ new #[Title('Compartir formulario de registro')] class extends Component {
 
     public function getLinksProperty()
     {
-        if (! $this->gradeId || ! $this->yearId) {
+        if (! $this->gradeId || ! $this->yearId || ! $this->canManageContext($this->gradeId, $this->yearId)) {
             return collect();
         }
 
