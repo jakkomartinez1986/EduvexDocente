@@ -31,6 +31,30 @@ it('shows public student intake form for active link and blocks revoked link', f
         ->assertSee('Formulario no disponible');
 });
 
+it('shows the shared left panel image on authentication and intake pages', function (): void {
+    $grade = Grade::factory()->create();
+    $year = ScolarYear::factory()->create();
+    $creator = User::factory()->create();
+    $service = app(StudentIntakeService::class);
+    ['token' => $studentToken] = $service->createLink($grade->id, $year->id, 'student', $creator->id);
+    ['token' => $representativeToken] = $service->createLink($grade->id, $year->id, 'representative', $creator->id);
+    $imageUrl = asset('app-resources/img/background/'.rawurlencode('EduvexDocente_ Innovación educativa digital.png'));
+
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee($imageUrl, false)
+        ->assertSee('h-full w-full object-cover', false);
+    $this->get(route('register'))->assertOk()->assertSee($imageUrl, false);
+    $this->get(route('public.intake.student', ['token' => $studentToken]))
+        ->assertOk()
+        ->assertSee($imageUrl, false)
+        ->assertSee('max-w-6xl', false);
+    $this->get(route('public.intake.representative', ['token' => $representativeToken]))
+        ->assertOk()
+        ->assertSee($imageUrl, false)
+        ->assertSee('max-w-6xl', false);
+});
+
 it('protects intake review page by role', function (): void {
     $user = User::factory()->create();
     $admin = User::factory()->create();
