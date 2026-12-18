@@ -178,6 +178,52 @@ it('rejects invalid ecuadorian dni but allows foreign dni format', function (): 
     expect($submission->student_dni)->toBe('E1234567');
 });
 
+it('matches representative forms to enrolled students by dni and requires an email', function (): void {
+    $grade = Grade::factory()->create();
+    $year = ScolarYear::factory()->create();
+    $reviewer = User::factory()->create();
+    $studentDni = validEcuadorDni('171003407');
+    $studentUser = User::factory()->create(['dni' => $studentDni]);
+    $studentUser->assignRole('ESTUDIANTE');
+    $student = Student::factory()->create([
+        'user_id' => $studentUser->id,
+        'birth_date' => '2012-01-15',
+    ]);
+
+    StudentEnrollment::factory()->create([
+        'student_id' => $student->id,
+        'grade_id' => $grade->id,
+        'year_id' => $year->id,
+        'status' => 'active',
+    ]);
+
+    $service = app(StudentIntakeService::class);
+    ['link' => $link] = $service->createLink($grade->id, $year->id, 'representative', $reviewer->id);
+    $input = [
+        'name' => 'Maria',
+        'lastname' => 'Perez',
+        'dni' => validEcuadorDni('171003408'),
+        'email' => '',
+        'phone' => '',
+        'cellphone' => '0991234567',
+        'address' => '',
+        'relationship' => 'Madre',
+        'occupation' => '',
+        'work_phone' => '',
+        'student_dni' => $studentDni,
+        'consent_version' => 'v1',
+    ];
+
+    expect(fn () => $service->submitRepresentative($link, $input, '127.0.0.1'))
+        ->toThrow(ValidationException::class);
+
+    $input['email'] = 'maria.perez@example.com';
+    $submission = $service->submitRepresentative($link, $input, '127.0.0.1');
+
+    expect($submission->matched_student_id)->toBe($student->id)
+        ->and($submission->student_birth_date)->toBeNull();
+});
+
 it('blocks submissions when link is expired or revoked', function (): void {
     $grade = Grade::factory()->create();
     $year = ScolarYear::factory()->create();

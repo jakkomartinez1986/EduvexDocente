@@ -12,6 +12,7 @@ use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\User;
+use App\Services\Identity\StudentIntakeService;
 use App\Services\NavigationService;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -41,14 +42,21 @@ function intakeContext(): array
 
 it('allows teacher with schedule context to generate intake link', function (): void {
     $ctx = intakeContext();
+    $generatedUrl = '';
 
     $component = Livewire::actingAs($ctx['teacher']->user)
         ->test('pages::system.identity.intake.index')
         ->set('gradeId', $ctx['grade']->id)
         ->set('linkType', 'student')
         ->call('generateLink')
-        ->assertSet('generatedUrl', fn ($v) => is_string($v) && str_contains($v, '/intake/student/'))
+        ->assertSet('generatedUrl', function ($value) use (&$generatedUrl): bool {
+            $generatedUrl = $value;
+
+            return is_string($value) && str_contains($value, '/intake/student/');
+        })
         ->assertSee('<svg', false);
+
+    $component->assertSeeHtml('>'.$generatedUrl.'</textarea>');
 
     expect(StudentIntakeLink::query()->where('grade_id', $ctx['grade']->id)->where('year_id', $ctx['year']->id)->count())->toBe(1);
 
@@ -61,6 +69,24 @@ it('allows teacher with schedule context to generate intake link', function (): 
     $component->call('activateLink', $link->id);
 
     expect($link->fresh()->is_revoked)->toBeFalse();
+});
+
+it('renders the representative form with a larger layout and relationship choices', function (): void {
+    $ctx = intakeContext();
+    ['token' => $token] = app(StudentIntakeService::class)->createLink(
+        $ctx['grade']->id,
+        $ctx['year']->id,
+        'representative',
+        $ctx['teacher']->user->id,
+    );
+
+    Livewire::test('pages::public.intake.representative', ['token' => $token])
+        ->assertSeeHtml('max-w-6xl')
+        ->assertSeeHtml('<option value="Madre">Madre</option>')
+        ->assertSeeHtml('<option value="Padre">Padre</option>')
+        ->assertSee('Correo')
+        ->assertDontSee('Correo (opcional)')
+        ->assertDontSee('Fecha de nacimiento del estudiante');
 });
 
 it('offers a teacher only the unique courses from active schedules', function (): void {
