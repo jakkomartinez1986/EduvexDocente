@@ -40,7 +40,10 @@ it('shows the shared left panel image on authentication and intake pages', funct
     ['token' => $representativeToken] = $service->createLink($grade->id, $year->id, 'representative', $creator->id);
     $imageUrl = asset('app-resources/img/background/'.rawurlencode('EduvexDocente_ Innovación educativa digital.png'));
 
-    $this->get(route('login'))->assertOk()->assertSee($imageUrl, false);
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee($imageUrl, false)
+        ->assertSee('h-full w-full object-cover', false);
     $this->get(route('register'))->assertOk()->assertSee($imageUrl, false);
     $this->get(route('public.intake.student', ['token' => $studentToken]))
         ->assertOk()
