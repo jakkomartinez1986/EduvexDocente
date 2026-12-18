@@ -22,6 +22,7 @@ use App\Models\StudentManagement\Academics\HomeworkPending;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Jobs\RecalculateCourseAverages;
 use App\Services\Academic\PdfReportCache;
+use App\Services\Academic\Gradebook2026PolicyService;
 use App\Services\AcademicYearService;
 use App\Services\TeacherManagement\GradebookCache;
 use App\Services\Incidents\ReinforcementAlertService;
@@ -54,7 +55,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
 
     public bool $showBlockModal = false;
     public ?int $editingBlockId = null;
-    public array $blockForm = ['name' => '', 'description' => '', 'internal_percentage' => null, 'order' => 0];
+    public array $blockForm = ['name' => '', 'description' => '', 'internal_percentage' => null, 'order' => 0, 'numero_parcial' => 1];
 
     public bool $showActivityModal = false;
     public ?int $activityBlockId = null;
@@ -359,19 +360,20 @@ new #[Title('Libro de Calificaciones')] class extends Component {
 
     public function getStudentTotalAverage($studentId)
     {
-        if (!$this->gradingScheme) {
+        if (! $this->gradingScheme) {
             return null;
         }
+
         $formativeAvg = $this->getStudentFormativeAverage($studentId);
         $examGrade = $this->exams[$studentId]['grade'] ?? null;
         $projectGrade = $this->projects[$studentId]['grade'] ?? null;
-        if ($formativeAvg === null && $examGrade === null && $projectGrade === null) {
-            return null;
-        }
-        $formativeWeighted = $formativeAvg !== null ? $formativeAvg * ($this->gradingScheme->formative_percentage / 100) : 0;
-        $examWeighted = $examGrade !== null ? $examGrade * ($this->gradingScheme->exam_percentage / 100) : 0;
-        $projectWeighted = $projectGrade !== null ? $projectGrade * ($this->gradingScheme->project_percentage / 100) : 0;
-        return floor(($formativeWeighted + $examWeighted + $projectWeighted) * 100) / 100;
+
+        return app(Gradebook2026PolicyService::class)->trimesterAverage(
+            $formativeAvg,
+            $examGrade !== null ? (float) $examGrade : null,
+            $projectGrade !== null ? (float) $projectGrade : null,
+            $this->gradingScheme,
+        );
     }
 
     /**
@@ -543,6 +545,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
         $this->blockForm = [
             'name' => $block->name, 'description' => $block->description,
             'internal_percentage' => $block->internal_percentage, 'order' => $block->order,
+            'numero_parcial' => $block->numero_parcial ?? 1,
         ];
         $this->showBlockModal = true;
     }
@@ -574,7 +577,14 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             'blockForm.description' => 'nullable|string|max:1000',
             'blockForm.internal_percentage' => 'nullable|numeric|min:0|max:100',
             'blockForm.order' => 'nullable|integer|min:0',
+            'blockForm.numero_parcial' => 'required|integer|min:1|max:3',
         ]);
+        $policy = app(Gradebook2026PolicyService::class);
+        $partial = (int) $this->blockForm['numero_parcial'];
+        if (! $policy->allowsFormativePartial($this->selectedGradeId ? (int) $this->selectedGradeId : null, $partial)) {
+            Flux::toast(variant: 'danger', text: __('Este nivel no permite registrar el parcial seleccionado como formativo.'));
+            return;
+        }
         $data = [
             'year_id' => $this->yearId, 'subject_id' => $this->selectedSubjectId,
             'grade_id' => $this->selectedGradeId, 'trimester_id' => $this->selectedTrimesterId,
@@ -584,6 +594,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
                 ? (float) $this->blockForm['internal_percentage']
                 : null,
             'order' => $this->blockForm['order'] ?? 0,
+            'numero_parcial' => $partial,
         ];
         try {
             if ($this->editingBlockId) {
@@ -624,7 +635,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
 
     protected function resetBlockForm(): void
     {
-        $this->blockForm = ['name' => '', 'description' => '', 'internal_percentage' => null, 'order' => 0];
+        $this->blockForm = ['name' => '', 'description' => '', 'internal_percentage' => null, 'order' => 0, 'numero_parcial' => 1];
         $this->resetValidation();
     }
     public function openReinforcementAlertModal(): void
@@ -637,7 +648,7 @@ new #[Title('Libro de Calificaciones')] class extends Component {
             return;
         }
 
-        $detected = app(ReinforcementAlertService::class)->detectLowPerformanceStudents($gradeId, $subjectId, (int) $this->yearId, $trimesterId, (float) ($this->reinforcementForm['threshold'] ?? 7.0));
+        $detected = collect(app(ReinforcementAlertService::class)->detectLowPerformanceStudents($gradeId, $subjectId, (int) $this->yearId, $trimesterId, (float) ($this->reinforcementForm['threshold'] ?? 7.0)));
         $this->reinforcementCandidates = $detected->all();
         $this->reinforcementSelected = $detected->pluck('student_id')->map(fn ($id) => (int) $id)->all();
         if ($this->reinforcementCandidates === []) {
@@ -1180,6 +1191,11 @@ new #[Title('Libro de Calificaciones')] class extends Component {
     {
         $period = $this->period($trimesterId);
         if (!$period) {
+            return false;
+        }
+
+        $policy = app(Gradebook2026PolicyService::class);
+        if (! $policy->allowsSummative($this->selectedGradeId ? (int) $this->selectedGradeId : null)) {
             return false;
         }
 

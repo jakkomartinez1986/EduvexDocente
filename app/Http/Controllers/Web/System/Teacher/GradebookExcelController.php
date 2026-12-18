@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\System\Teacher;
 
+use App\Exports\GradebookAllSummativeExport;
 use App\Exports\GradebookFormativeExport;
 use App\Exports\GradebookSummativeExport;
 use App\Http\Controllers\Controller;
@@ -54,6 +55,16 @@ class GradebookExcelController extends Controller
 
     public function summative(Request $request): BinaryFileResponse
     {
+        return $this->downloadSummative($request, false);
+    }
+
+    public function allSummative(Request $request): BinaryFileResponse
+    {
+        return $this->downloadSummative($request, true);
+    }
+
+    private function downloadSummative(Request $request, bool $includeComponents): BinaryFileResponse
+    {
         $validated = $this->castIds($request->validate([
             'subject_id' => ['required', 'integer'],
             'grade_id' => ['required', 'integer'],
@@ -76,10 +87,16 @@ class GradebookExcelController extends Controller
             $this->gradebook->filename(GradebookPdfService::SUMMATIVE, $context),
         );
 
-        return Excel::download(
-            new GradebookSummativeExport($this->gradebook->summativeReportData($context)),
-            $filename,
-        );
+        $data = $this->gradebook->summativeReportData($context);
+        $export = $includeComponents
+            ? new GradebookAllSummativeExport($data)
+            : new GradebookSummativeExport($data);
+
+        if ($includeComponents) {
+            $filename = str_replace('Notas_Sumativas_', 'Todas_las_Sumativas_', $filename);
+        }
+
+        return Excel::download($export, $filename);
     }
 
     /**

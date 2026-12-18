@@ -62,6 +62,7 @@ class NavigationService
         'Registro Asistencia',
         'Recuperaciones',
         'Libro de Incidencias',
+        'Formulario de registro (docente)',
     ];
 
     /**

@@ -14,10 +14,16 @@
                                type="number" min="0" max="100" step="0.01"
                                label="{{ __('Porcentaje interno (opcional)') }} (%)"
                                placeholder="{{ __('Sin porcentaje') }}" />
-                    <flux:input wire:model="blockForm.order"
-                               type="number" min="1"
-                               label="{{ __('Orden') }}" />
+                    <flux:select wire:model="blockForm.numero_parcial" label="{{ __('Parcial') }}">
+                        <option value="1">I</option>
+                        <option value="2">II</option>
+                        <option value="3">III</option>
+                    </flux:select>
                 </div>
+                @error('blockForm.numero_parcial') <span class="text-red-500 text-xs">{{ $message }}</span> @enderror
+                <flux:input wire:model="blockForm.order"
+                            type="number" min="1"
+                            label="{{ __('Orden') }}" />
             </div>
 
             <div class="mt-6 flex justify-end gap-2">

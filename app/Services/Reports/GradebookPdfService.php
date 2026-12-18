@@ -23,6 +23,7 @@ use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\TeacherManagement\Attendances\Attendance;
 use App\Models\User;
 use App\Services\Academic\FormativeInputComplianceService;
+use App\Services\Academic\Gradebook2026PolicyService;
 use App\Services\Academic\GradebookReportComputer;
 use App\Services\Academic\PdfReportCache;
 use App\Services\Academic\QualitativeGradeService;
@@ -64,6 +65,8 @@ class GradebookPdfService
 
     public const TUTOR_ALL_TRI = 'gradebook_tutor_all_tri';
 
+    public const TUTOR_FORMATIVE_PARTIAL_ALL = 'gradebook_tutor_formative_partial_all';
+
     public const STUDENT_TRI = 'gradebook_student_tri';
 
     public const STUDENT_ANNUAL = 'gradebook_student_annual';
@@ -71,11 +74,12 @@ class GradebookPdfService
     /** @var list<string> */
     private const TUTOR_TYPES = [
         self::TUTOR_STUDENT, self::TUTOR_STUDENT_TRI, self::TUTOR_FORMATIVE_TRI,
-        self::TUTOR_ALL_TRI, self::STUDENT_TRI, self::STUDENT_ANNUAL,
+        self::TUTOR_ALL_TRI, self::TUTOR_FORMATIVE_PARTIAL_ALL, self::STUDENT_TRI, self::STUDENT_ANNUAL,
     ];
 
     public function __construct(
         private readonly GradebookReportComputer $reportComputer,
+        private readonly Gradebook2026PolicyService $gradebook2026Policy,
         private readonly AcademicYearService $years,
         private readonly SchoolConfigService $schoolConfig,
         private readonly PdfReportCache $pdfCache,
@@ -109,8 +113,19 @@ class GradebookPdfService
             }
 
             if (isset($ctx['trimester_id'])) {
-                $period = AcademicPeriod::find($ctx['trimester_id']);
-                abort_if(! $period || $period->is_supletorio, 404, __('Trimestre no encontrado.'));
+                $period = AcademicPeriod::query()->whereKey($ctx['trimester_id'])->firstOrFail();
+                abort_if($period->is_supletorio, 404, __('Trimestre no encontrado.'));
+            }
+
+            if ($type === self::TUTOR_FORMATIVE_PARTIAL_ALL) {
+                abort_if(
+                    ! $this->gradebook2026Policy->allowsFormativePartial(
+                        (int) $tutorSchedule->grade_id,
+                        (int) ($ctx['partial_number'] ?? 0),
+                    ),
+                    404,
+                    __('El parcial seleccionado no admite reporte formativo para este nivel.'),
+                );
             }
 
             return;
@@ -151,7 +166,7 @@ class GradebookPdfService
     private function bucketsFor(string $type, array $ctx): array
     {
         if (in_array($type, self::TUTOR_TYPES, true)) {
-            if ($type === self::TUTOR_ALL_TRI) {
+            if (in_array($type, [self::TUTOR_ALL_TRI, self::TUTOR_FORMATIVE_PARTIAL_ALL], true)) {
                 $r = $this->tutorResolved($ctx);
 
                 return ClassSchedule::where('grade_id', $r['tutorSchedule']->grade_id)
@@ -195,6 +210,7 @@ class GradebookPdfService
                 self::TUTOR_STUDENT_TRI => 'Reporte_Notas_'.$safe($studentName).'_'.$safe($r['period']->trimester_name).'.pdf',
                 self::TUTOR_FORMATIVE_TRI => 'Formativas_'.$safe($studentName).'_'.$safe($r['period']->trimester_name).'.pdf',
                 self::TUTOR_ALL_TRI => 'Notas_Todos_'.$safe($r['gradeName']).'_'.$safe($r['period']->trimester_name).'.pdf',
+                self::TUTOR_FORMATIVE_PARTIAL_ALL => 'Formativas_Todos_'.$safe($r['gradeName']).'_Periodo'.(int) ($ctx['trimester_id'] ?? 0).'_Parcial'.(int) ($ctx['partial_number'] ?? 0).'.pdf',
                 self::STUDENT_TRI => 'Reporte_Trimestre_'.$safe($studentName).'_'.$safe($r['period']->trimester_name).'.pdf',
                 self::STUDENT_ANNUAL => 'Reporte_Anual_'.$studentName.'.pdf',
             };
@@ -653,6 +669,8 @@ class GradebookPdfService
         $studentId = $ctx['student_id'];
         $subjectIds = ClassSchedule::where('grade_id', $gradeId)
             ->where('year_id', $yearId)
+            ->distinct()
+            ->orderBy('subject_id')
             ->pluck('subject_id');
 
         $trimesters = AcademicPeriod::where('year_id', $yearId)
@@ -665,12 +683,15 @@ class GradebookPdfService
         $loaded = $this->reportComputer->loadClassData($yearId, $gradeId, $subjectIds->all(), $trimesters->pluck('id')->all(), [$studentId]);
 
         $subjectsData = [];
+        $allowedPartials = $this->gradebook2026Policy->formativePartialsForGrade($gradeId);
         foreach ($subjectsById as $subjectId => $subject) {
             $subjectGrades = [];
             foreach ($trimesters as $period) {
                 $cell = $subjectId.'|'.$period->id;
                 $formative = $this->reportComputer->formativeByStudent(
-                    $loaded->blocks->get($cell) ?? collect(),
+                    ($loaded->blocks->get($cell) ?? collect())
+                        ->filter(fn ($block): bool => in_array($block->numero_parcial, $allowedPartials, true))
+                        ->values(),
                     [$studentId],
                 )[$studentId];
 
@@ -742,39 +763,59 @@ class GradebookPdfService
 
         abort_if(! $student, 404, __('Estudiante no encontrado en el grado del tutor.'));
 
-        $period = AcademicPeriod::find($ctx['trimester_id']);
-        abort_if(! $period || $period->is_supletorio, 404, __('Trimestre no encontrado.'));
+        $period = AcademicPeriod::query()->whereKey($ctx['trimester_id'])->firstOrFail();
+        abort_if($period->is_supletorio, 404, __('Trimestre no encontrado.'));
 
         $studentId = $ctx['student_id'];
         $subjectIds = ClassSchedule::where('grade_id', $gradeId)
             ->where('year_id', $yearId)
+            ->distinct()
+            ->orderBy('subject_id')
             ->pluck('subject_id');
 
         $subjectsById = Subject::whereIn('id', $subjectIds)->get()->keyBy('id');
         $loaded = $this->reportComputer->loadClassData($yearId, $gradeId, $subjectIds->all(), [$period->id], [$studentId]);
 
         $subjectsData = [];
+        $gradingScheme = GradingScheme::where('year_id', $yearId)->where('status', 1)->first();
+        $allowedPartials = $this->gradebook2026Policy->formativePartialsForGrade($gradeId);
         foreach ($subjectsById as $subjectId => $subject) {
             $cell = $subjectId.'|'.$period->id;
             $formative = $this->reportComputer->formativeByStudent(
-                $loaded->blocks->get($cell) ?? collect(),
+                ($loaded->blocks->get($cell) ?? collect())
+                    ->filter(fn ($block): bool => in_array($block->numero_parcial, $allowedPartials, true))
+                    ->values(),
                 [$studentId],
             )[$studentId];
 
             $exam = $loaded->exams->get($cell)?->get($studentId);
             $project = $loaded->projects->get($cell)?->get($studentId);
+            $examGrade = $exam?->grade !== null ? (float) $exam->grade : null;
+            $projectGrade = $project?->grade !== null ? (float) $project->grade : null;
+            $trimesterTotal = $this->gradebook2026Policy->trimesterAverage(
+                $formative,
+                $examGrade,
+                $projectGrade,
+                $gradingScheme,
+            );
 
             $subjectsData[] = [
                 'name' => $subject->subject_name,
                 'formative' => $formative,
-                'exam' => $exam?->grade,
-                'project' => $project?->grade,
+                'formativeWeighted' => $this->gradebook2026Policy->trimesterAverage($formative, null, null, $gradingScheme),
+                'exam' => $examGrade,
+                'examWeighted' => $this->gradebook2026Policy->trimesterAverage(null, $examGrade, null, $gradingScheme),
+                'project' => $projectGrade,
+                'projectWeighted' => $this->gradebook2026Policy->trimesterAverage(null, null, $projectGrade, $gradingScheme),
+                'trimesterTotal' => $trimesterTotal,
+                'equivalent' => $trimesterTotal === null
+                    ? null
+                    : $this->gradebook2026Policy->quantitativeEquivalent($trimesterTotal),
             ];
         }
 
         $school = $this->schoolConfig->getActiveSchool();
         $year = ScolarYear::find($yearId);
-        $gradingScheme = GradingScheme::where('year_id', $yearId)->where('status', 1)->first();
         $inspector = User::whereHas('roles', fn ($q) => $q->where('name', 'INSPECTOR'))->first();
 
         $gradeData = $tutorSchedule->grade;
@@ -797,7 +838,7 @@ class GradebookPdfService
         ];
 
         return [
-            'binary' => $this->renderPdf('pdf.tutor-student-report-trimester', $viewData, 'a4', 'portrait'),
+            'binary' => $this->renderPdf('pdf.tutor-student-report-trimester', $viewData, 'a4', 'landscape'),
             'filename' => $filename,
         ];
     }
@@ -829,6 +870,8 @@ class GradebookPdfService
 
         $subjectIds = ClassSchedule::where('grade_id', $gradeId)
             ->where('year_id', $yearId)
+            ->distinct()
+            ->orderBy('subject_id')
             ->pluck('subject_id');
 
         $subjectsById = Subject::whereIn('id', $subjectIds->all())->get()->keyBy('id');
@@ -923,6 +966,7 @@ class GradebookPdfService
             ];
         }
 
+        $allowedPartials = $this->gradebook2026Policy->formativePartialsForGrade($gradeId);
         foreach ($numericSubjectIds as $subjectId) {
             $subject = $subjectsById->get($subjectId);
             if (! $subject) {
@@ -930,9 +974,12 @@ class GradebookPdfService
             }
 
             $cell = $subjectId.'|'.$period->id;
+            $blocks = ($loaded?->blocks->get($cell) ?? collect())
+                ->filter(fn ($block): bool => in_array($block->numero_parcial, $allowedPartials, true))
+                ->values();
             $subjectsData[] = [
                 'name' => $subject->subject_name,
-                'blocks' => $loaded?->blocks->get($cell) ?? collect(),
+                'blocks' => $blocks,
                 'qualType' => null,
             ];
         }
@@ -1004,6 +1051,8 @@ class GradebookPdfService
 
         $subjectIds = ClassSchedule::where('grade_id', $gradeId)
             ->where('year_id', $yearId)
+            ->distinct()
+            ->orderBy('subject_id')
             ->pluck('subject_id');
 
         $subjectsById = Subject::whereIn('id', $subjectIds->all())->get()->keyBy('id');
@@ -1081,6 +1130,7 @@ class GradebookPdfService
             }
         }
 
+        $allowedPartials = $this->gradebook2026Policy->formativePartialsForGrade($gradeId);
         $studentsData = [];
         foreach ($students as $student) {
             $sId = $student->id;
@@ -1130,7 +1180,9 @@ class GradebookPdfService
                         $trimesterTotals[] = ['grade' => $letter, 'obs' => $obs];
                     } else {
                         $cell = $subj['id'].'|'.$period->id;
-                        $blocks = $loaded?->blocks->get($cell) ?? collect();
+                        $blocks = ($loaded?->blocks->get($cell) ?? collect())
+                            ->filter(fn ($block): bool => in_array($block->numero_parcial, $allowedPartials, true))
+                            ->values();
 
                         $blockAverages = [];
                         foreach ($blocks as $block) {
@@ -1153,18 +1205,14 @@ class GradebookPdfService
 
                         $exam = $loaded?->exams->get($cell)?->get($sId);
                         $project = $loaded?->projects->get($cell)?->get($sId);
-
-                        $total = null;
-                        if ($gradingScheme && $formativeAvg !== null) {
-                            $total = round(
-                                ($formativeAvg * $gradingScheme->formative_percentage / 100)
-                                + (($exam?->grade ?? 0) * $gradingScheme->exam_percentage / 100)
-                                + (($project?->grade ?? 0) * $gradingScheme->project_percentage / 100),
-                                2
-                            );
-                        } elseif ($exam?->grade !== null && $formativeAvg === null) {
-                            $total = $exam->grade;
-                        }
+                        $examGrade = $exam?->grade !== null ? (float) $exam->grade : null;
+                        $projectGrade = $project?->grade !== null ? (float) $project->grade : null;
+                        $total = $this->gradebook2026Policy->trimesterAverage(
+                            $formativeAvg,
+                            $examGrade,
+                            $projectGrade,
+                            $gradingScheme,
+                        );
 
                         $trimesterTotals[] = $total;
                     }
@@ -1216,6 +1264,96 @@ class GradebookPdfService
      * @param  array<string, mixed>  $ctx
      * @return array{binary: string, filename: string}
      */
+    public function tutorAllFormativePartial(array $ctx): array
+    {
+        $teacherId = (int) $ctx['teacher_id'];
+        $yearId = $this->years->getActiveYearId();
+        $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
+
+        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+
+        $gradeId = (int) $tutorSchedule->grade_id;
+        $period = AcademicPeriod::query()->whereKey($ctx['trimester_id'])->firstOrFail();
+        abort_if($period->is_supletorio, 404, __('Trimestre no encontrado.'));
+
+        $partialNumber = (int) $ctx['partial_number'];
+        abort_if(
+            ! $this->gradebook2026Policy->allowsFormativePartial($gradeId, $partialNumber),
+            404,
+            __('El parcial seleccionado no admite reporte formativo para este nivel.'),
+        );
+
+        $studentIds = StudentEnrollment::active()
+            ->where('year_id', $yearId)
+            ->where('grade_id', $gradeId)
+            ->pluck('student_id')
+            ->unique()
+            ->values();
+
+        $students = Student::whereIn('id', $studentIds)
+            ->with('user')
+            ->orderByRaw("COALESCE(NULLIF((SELECT u.lastname FROM users u WHERE u.id = students.user_id), ''), 'zzz')")
+            ->get();
+
+        $subjectIds = ClassSchedule::where('grade_id', $gradeId)
+            ->where('year_id', $yearId)
+            ->distinct()
+            ->orderBy('subject_id')
+            ->pluck('subject_id');
+
+        $subjectsById = Subject::whereIn('id', $subjectIds)->get()->keyBy('id');
+        $numericSubjects = $subjectIds
+            ->map(fn (int|string $subjectId): ?Subject => $subjectsById->get($subjectId))
+            ->filter(fn (?Subject $subject): bool => $subject !== null && ! $this->qualitativeTypeForSubjectName($subject->subject_name))
+            ->values();
+
+        $numericSubjectIds = $numericSubjects->pluck('id')->map(fn (int|string $id): int => (int) $id)->all();
+        $studentIdList = $studentIds->map(fn (int|string $id): int => (int) $id)->all();
+        $loaded = $numericSubjectIds !== []
+            ? $this->reportComputer->loadClassData($yearId, $gradeId, $numericSubjectIds, [(int) $period->id], $studentIdList)
+            : null;
+
+        $subjectsData = [];
+        foreach ($numericSubjects as $subject) {
+            $blocks = ($loaded?->blocks->get($subject->id.'|'.$period->id) ?? collect())
+                ->where('numero_parcial', $partialNumber)
+                ->values();
+            $subjectsData[] = [
+                'name' => $subject->subject_name,
+                'blocks' => $blocks,
+                'averages' => $this->reportComputer->formativeByStudent($blocks, $studentIdList),
+            ];
+        }
+
+        $school = $this->schoolConfig->getActiveSchool();
+        $year = ScolarYear::find($yearId);
+        $gradeData = $tutorSchedule->grade;
+        $gradeName = trim(($gradeData->grade_name ?? '').' '.($gradeData->section ?? ''));
+        $filename = $this->filename(self::TUTOR_FORMATIVE_PARTIAL_ALL, $ctx);
+
+        $viewData = [
+            'school' => $school,
+            'students' => $students,
+            'subjectsData' => $subjectsData,
+            'partialNumber' => $partialNumber,
+            'trimesterName' => $period->trimester_name,
+            'gradeName' => $gradeName,
+            'shiftName' => data_get($gradeData, 'nivel.shift.shift_name', ''),
+            'yearName' => $year->year_name ?? '',
+            'teacherName' => $ctx['teacher_name'] ?? '',
+            'generatedAt' => now()->format('d/m/Y H:i'),
+        ];
+
+        return [
+            'binary' => $this->renderPdf('pdf.tutor-all-students-formative-partial', $viewData, 'a4', 'landscape'),
+            'filename' => $filename,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $ctx
+     * @return array{binary: string, filename: string}
+     */
     public function studentTri(array $ctx): array
     {
         $teacherId = $ctx['teacher_id'];
@@ -1240,6 +1378,8 @@ class GradebookPdfService
         $studentId = $ctx['student_id'];
         $subjectIds = ClassSchedule::where('grade_id', $gradeId)
             ->where('year_id', $yearId)
+            ->distinct()
+            ->orderBy('subject_id')
             ->pluck('subject_id');
 
         $gradingScheme = GradingScheme::where('year_id', $yearId)->where('status', 1)->first();
@@ -1367,6 +1507,8 @@ class GradebookPdfService
         $studentId = $ctx['student_id'];
         $subjectIds = ClassSchedule::where('grade_id', $gradeId)
             ->where('year_id', $yearId)
+            ->distinct()
+            ->orderBy('subject_id')
             ->pluck('subject_id');
 
         $periods = AcademicPeriod::where('year_id', $yearId)

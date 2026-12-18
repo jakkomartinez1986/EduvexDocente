@@ -102,7 +102,7 @@ new #[Layout('layouts.auth')] #[Title('Ficha de estudiante')] class extends Comp
             <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 space-y-4">
                 <flux:heading size="lg">Datos del estudiante</flux:heading>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <flux:input wire:model="lastname" label="Primer/Apellidos" required />
+                    <flux:input wire:model="lastname" label="Apellidos" required />
                     <flux:input wire:model="name" label="Nombres" required />
                     <flux:input wire:model="dni" label="Cédula / Pasaporte" required />
                     <flux:input wire:model="birth_date" type="date" label="Fecha de nacimiento" required />

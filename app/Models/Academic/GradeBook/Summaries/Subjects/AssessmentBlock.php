@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property string $name
  * @property string|null $description
  * @property int $order
+ * @property int $numero_parcial
  * @property float|null $internal_percentage
  * @property bool $is_active
  * @property string|null $client_uid
@@ -34,7 +35,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'subject_id', 'grade_id', 'trimester_id', 'year_id', 'teacher_id',
-    'name', 'description', 'order', 'internal_percentage', 'is_active', 'client_uid',
+    'name', 'description', 'order', 'numero_parcial', 'internal_percentage', 'is_active', 'client_uid',
 ])]
 class AssessmentBlock extends Model
 {
@@ -49,6 +50,7 @@ class AssessmentBlock extends Model
             'year_id' => 'integer',
             'teacher_id' => 'integer',
             'order' => 'integer',
+            'numero_parcial' => 'integer',
             'internal_percentage' => 'float',
             'is_active' => 'boolean',
         ];

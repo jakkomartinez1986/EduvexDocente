@@ -5,8 +5,8 @@
 <div wire:key="view-sumativa" class="mb-4">
     <div class="flex items-center justify-between">
         <div>
-            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100 mb-1">{{ __('Calificaciones Formativas') }}</h3>
-            <p class="text-xs text-zinc-500">{{ __('Promedio formativo, examen, proyecto y total ponderado.') }}</p>
+            <h3 class="text-base font-bold text-zinc-900 dark:text-zinc-100 mb-1">{{ __('Evaluación Sumativa') }}</h3>
+            <p class="text-xs text-zinc-500">{{ __('Formativa 70% + Examen 20% + Proyecto 10%.') }}</p>
         </div>
         @if($this->isSumativaAvailable($selectedTrimesterId))
             <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">

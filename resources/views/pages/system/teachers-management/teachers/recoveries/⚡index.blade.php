@@ -245,6 +245,8 @@ new #[Title('Recuperaciones')] class extends Component {
         }
 
         $this->appliedActivityRecoveries = ActivityRecovery::where('is_applied', true)
+            ->whereHas('student.enrollments', fn ($query) => $query->active()
+                ->where('year_id', $this->yearId))
             ->whereHas('activity', function ($q) use ($teacherId) {
                 $q->whereHas('assessmentBlock', function ($q2) use ($teacherId) {
                     $q2->where('trimester_id', $this->appliedTrimesterId)
@@ -264,6 +266,9 @@ new #[Title('Recuperaciones')] class extends Component {
         $this->appliedExamRecoveries = ExamRecovery::where('is_applied', true)
             ->where('trimester_id', $this->appliedTrimesterId)
             ->where('year_id', $this->yearId)
+            ->whereHas('student.enrollments', fn ($query) => $query->active()
+                ->where('student_enrollments.year_id', $this->yearId)
+                ->whereColumn('student_enrollments.grade_id', 'exam_recoveries.grade_id'))
             ->whereExists(
                 fn ($query) => $query->selectRaw('1')
                     ->from('class_schedules')

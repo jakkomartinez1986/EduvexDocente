@@ -47,14 +47,20 @@ it('allows teacher with schedule context to generate intake link', function (): 
         ->set('gradeId', $ctx['grade']->id)
         ->set('linkType', 'student')
         ->call('generateLink')
-        ->assertSet('generatedUrl', fn ($v) => is_string($v) && str_contains($v, '/intake/student/'));
+        ->assertSet('generatedUrl', fn ($v) => is_string($v) && str_contains($v, '/intake/student/'))
+        ->assertSee('<svg', false);
 
     expect(StudentIntakeLink::query()->where('grade_id', $ctx['grade']->id)->where('year_id', $ctx['year']->id)->count())->toBe(1);
 
     $link = StudentIntakeLink::query()->latest('id')->firstOrFail();
     $component->call('revokeLink', $link->id);
 
-    expect($link->fresh()->is_revoked)->toBeTrue();
+    expect($link->fresh()->is_revoked)->toBeTrue()
+        ->and($link->fresh()->canBeReactivated())->toBeTrue();
+
+    $component->call('activateLink', $link->id);
+
+    expect($link->fresh()->is_revoked)->toBeFalse();
 });
 
 it('offers a teacher only the unique courses from active schedules', function (): void {
