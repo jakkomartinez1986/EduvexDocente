@@ -12,7 +12,8 @@
                 <div class="grid grid-cols-2 gap-4">
                     <flux:input wire:model="blockForm.internal_percentage"
                                type="number" min="0" max="100" step="0.01"
-                               label="{{ __('Porcentaje interno') }} (%)" />
+                               label="{{ __('Porcentaje interno (opcional)') }} (%)"
+                               placeholder="{{ __('Sin porcentaje') }}" />
                     <flux:input wire:model="blockForm.order"
                                type="number" min="1"
                                label="{{ __('Orden') }}" />

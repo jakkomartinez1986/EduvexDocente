@@ -12,6 +12,7 @@ use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\User;
+use App\Services\NavigationService;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -25,6 +26,8 @@ function intakeContext(): array
     $area = Area::factory()->create();
     $subject = Subject::factory()->create(['area_id' => $area->id]);
     $teacher = Teacher::factory()->create();
+    Role::query()->firstOrCreate(['name' => 'DOCENTE', 'guard_name' => 'web'], ['description' => 'Docente']);
+    $teacher->user->assignRole('DOCENTE');
     $trimester = AcademicPeriod::factory()->create(['year_id' => $year->id]);
     ClassSchedule::factory()->create([
         'year_id' => $year->id,
@@ -39,7 +42,7 @@ function intakeContext(): array
 it('allows teacher with schedule context to generate intake link', function (): void {
     $ctx = intakeContext();
 
-    Livewire::actingAs($ctx['teacher']->user)
+    $component = Livewire::actingAs($ctx['teacher']->user)
         ->test('pages::system.identity.intake.index')
         ->set('gradeId', $ctx['grade']->id)
         ->set('linkType', 'student')
@@ -47,6 +50,128 @@ it('allows teacher with schedule context to generate intake link', function (): 
         ->assertSet('generatedUrl', fn ($v) => is_string($v) && str_contains($v, '/intake/student/'));
 
     expect(StudentIntakeLink::query()->where('grade_id', $ctx['grade']->id)->where('year_id', $ctx['year']->id)->count())->toBe(1);
+
+    $link = StudentIntakeLink::query()->latest('id')->firstOrFail();
+    $component->call('revokeLink', $link->id);
+
+    expect($link->fresh()->is_revoked)->toBeTrue();
+});
+
+it('offers a teacher only the unique courses from active schedules', function (): void {
+    $ctx = intakeContext();
+    $otherGrade = Grade::factory()->create([
+        'nivel_id' => $ctx['grade']->nivel_id,
+        'grade_name' => '1° BT Informática',
+        'section' => 'B',
+    ]);
+
+    ClassSchedule::factory()->count(2)->create([
+        'year_id' => $ctx['year']->id,
+        'teacher_id' => $ctx['teacher']->id,
+        'subject_id' => $ctx['subject']->id,
+        'grade_id' => $otherGrade->id,
+        'is_active' => true,
+    ]);
+
+    $inactiveGrade = Grade::factory()->create([
+        'nivel_id' => $ctx['grade']->nivel_id,
+        'grade_name' => '3° BT Informática',
+        'section' => 'C',
+    ]);
+    ClassSchedule::factory()->create([
+        'year_id' => $ctx['year']->id,
+        'teacher_id' => $ctx['teacher']->id,
+        'subject_id' => $ctx['subject']->id,
+        'grade_id' => $inactiveGrade->id,
+        'is_active' => false,
+    ]);
+
+    Livewire::actingAs($ctx['teacher']->user)
+        ->test('pages::system.identity.intake.index')
+        ->assertSet('grades', function (array $grades) use ($ctx, $otherGrade): bool {
+            $ids = collect($grades)->pluck('id');
+
+            return $ids->contains($ctx['grade']->id)
+                && $ids->contains($otherGrade->id)
+                && $ids->count() === 2;
+        })
+        ->assertSet('grades', function (array $grades) use ($ctx): bool {
+            $labels = collect($grades)->pluck('name')->implode(' ');
+
+            return ! str_contains($labels, $ctx['subject']->subject_name);
+        });
+});
+
+it('limits a tutor to the course they tutor and rejects other courses', function (): void {
+    $ctx = intakeContext();
+    $tutorSubject = Subject::factory()->create([
+        'area_id' => $ctx['subject']->area_id,
+        'subject_name' => 'Acompañamiento integral en el aula',
+    ]);
+    $tutorGrade = Grade::factory()->create([
+        'nivel_id' => $ctx['grade']->nivel_id,
+        'grade_name' => '2° BT Técnico Desarrollo Software',
+        'section' => 'A',
+    ]);
+
+    ClassSchedule::factory()->create([
+        'year_id' => $ctx['year']->id,
+        'teacher_id' => $ctx['teacher']->id,
+        'subject_id' => $tutorSubject->id,
+        'grade_id' => $tutorGrade->id,
+        'is_active' => true,
+    ]);
+
+    Role::query()->firstOrCreate(['name' => 'TUTOR', 'guard_name' => 'web'], ['description' => 'Tutor']);
+    Role::query()->firstOrCreate(['name' => 'DOCENTE', 'guard_name' => 'web'], ['description' => 'Docente']);
+    $ctx['teacher']->user->assignRole(['TUTOR', 'DOCENTE']);
+
+    $this->actingAs($ctx['teacher']->user);
+    $menuGroups = app(NavigationService::class)->filteredGroups();
+    $teacherMenuLink = collect($menuGroups['Docente']['links'])
+        ->firstWhere('name', 'Formulario de registro (docente)');
+    $tutorMenuLink = collect($menuGroups['Tutor']['links'])
+        ->firstWhere('name', 'Formulario de registro (docente)');
+
+    expect(parse_url($teacherMenuLink['route'], PHP_URL_QUERY))->toBe('context=teacher')
+        ->and(parse_url($tutorMenuLink['route'], PHP_URL_QUERY))->toBe('context=tutor');
+
+    Livewire::withQueryParams(['context' => 'tutor'])
+        ->actingAs($ctx['teacher']->user)
+        ->test('pages::system.identity.intake.index')
+        ->assertSet('grades', fn (array $grades): bool => count($grades) === 1
+            && $grades[0]['id'] === $tutorGrade->id
+            && str_contains($grades[0]['name'], '2° BT Técnico Desarrollo Software')
+            && str_contains($grades[0]['name'], $ctx['grade']->nivel->shift->shift_name))
+        ->set('gradeId', $ctx['grade']->id)
+        ->call('generateLink')
+        ->assertForbidden();
+
+    expect(StudentIntakeLink::query()->where('created_by', $ctx['teacher']->user->id)->exists())->toBeFalse();
+
+    Livewire::withQueryParams(['context' => 'teacher'])
+        ->actingAs($ctx['teacher']->user)
+        ->test('pages::system.identity.intake.index')
+        ->assertSet('grades', function (array $grades) use ($ctx, $tutorGrade): bool {
+            $ids = collect($grades)->pluck('id');
+
+            return $ids->contains($ctx['grade']->id)
+                && $ids->contains($tutorGrade->id)
+                && $ids->count() === 2;
+        });
+});
+
+it('publishes the registration form in the admin menu', function (): void {
+    Role::query()->firstOrCreate(['name' => 'ADMIN', 'guard_name' => 'web'], ['description' => 'Admin']);
+    $admin = User::factory()->create();
+    $admin->assignRole('ADMIN');
+
+    $this->actingAs($admin);
+
+    $links = collect(app(NavigationService::class)->filteredGroups())
+        ->flatMap(fn (array $group): array => $group['links']);
+
+    expect($links->pluck('label'))->toContain('Compartir formulario de registro');
 });
 
 it('allows admin to approve a pending intake submission', function (): void {
