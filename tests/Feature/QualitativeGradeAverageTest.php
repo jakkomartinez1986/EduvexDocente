@@ -95,6 +95,28 @@ it('calcula el promedio numerico de Animacion a la Lectura', function (): void {
     expect($average)->toBe('A+');
 });
 
+it('calcula el promedio anual cualitativo con las valoraciones de cada periodo', function (): void {
+    $service = app(QualitativeGradeService::class);
+
+    expect($service->calculateAverageFromPeriods('career_guidance', [
+        ['S', 'S', 'F', 'S', 'F'],
+        ['S', 'S', 'S', 'S', 'S'],
+        ['O', 'O', 'O', 'O', 'O'],
+    ]))->toBe('A-')
+        ->and($service->calculateAverageFromPeriods('career_guidance', [
+            ['S', 'S', 'S', 'S', null],
+        ]))->toBeNull()
+        ->and($service->calculateAverageFromPeriods('career_guidance', [
+            ['S', 'S', 'S', 'S', 'S'],
+            ['S', 'S', 'S', 'S', 'S'],
+            ['S', 'S', 'F', 'O', 'O'],
+        ]))->toBe('A-')
+        ->and($service->calculateAverageFromPeriods('reading_promotion', [
+            ['8', '8', '8'],
+            ['9', '9', '9'],
+        ]))->toBe('A-');
+});
+
 it('devuelve null cuando no hay ningun indicador calificado', function (): void {
     $service = app(QualitativeGradeService::class);
     $ids = [21, 22, 23, 24, 25];

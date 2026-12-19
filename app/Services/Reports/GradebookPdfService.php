@@ -1294,6 +1294,7 @@ class GradebookPdfService
             ->with('user')
             ->orderByRaw("COALESCE(NULLIF((SELECT u.lastname FROM users u WHERE u.id = students.user_id), ''), 'zzz')")
             ->get();
+        $studentIdList = $studentIds->map(fn (int|string $id): int => (int) $id)->all();
 
         $subjectIds = ClassSchedule::where('grade_id', $gradeId)
             ->where('year_id', $yearId)
@@ -1302,13 +1303,27 @@ class GradebookPdfService
             ->pluck('subject_id');
 
         $subjectsById = Subject::whereIn('id', $subjectIds)->get()->keyBy('id');
-        $numericSubjects = $subjectIds
-            ->map(fn (int|string $subjectId): ?Subject => $subjectsById->get($subjectId))
-            ->filter(fn (?Subject $subject): bool => $subject !== null && ! $this->qualitativeTypeForSubjectName($subject->subject_name))
-            ->values();
+        $numericSubjects = [];
+        $qualitativeSubjects = [];
+        foreach ($subjectIds as $subjectId) {
+            $subject = $subjectsById->get($subjectId);
+            if (! $subject) {
+                continue;
+            }
 
-        $numericSubjectIds = $numericSubjects->pluck('id')->map(fn (int|string $id): int => (int) $id)->all();
-        $studentIdList = $studentIds->map(fn (int|string $id): int => (int) $id)->all();
+            $qualitativeType = $this->qualitativeTypeForSubjectName($subject->subject_name);
+            if ($qualitativeType) {
+                $qualitativeSubjects[] = [
+                    'id' => (int) $subject->id,
+                    'name' => $subject->subject_name,
+                    'type' => $qualitativeType,
+                ];
+            } else {
+                $numericSubjects[] = $subject;
+            }
+        }
+
+        $numericSubjectIds = array_map(fn (Subject $subject): int => (int) $subject->id, $numericSubjects);
         $loaded = $numericSubjectIds !== []
             ? $this->reportComputer->loadClassData($yearId, $gradeId, $numericSubjectIds, [(int) $period->id], $studentIdList)
             : null;
@@ -1318,11 +1333,82 @@ class GradebookPdfService
             $blocks = ($loaded?->blocks->get($subject->id.'|'.$period->id) ?? collect())
                 ->where('numero_parcial', $partialNumber)
                 ->values();
+            $averages = $this->reportComputer->formativeByStudent($blocks, $studentIdList);
+            $equivalents = [];
+            foreach ($averages as $studentId => $average) {
+                $equivalents[$studentId] = $average !== null
+                    ? $this->gradebook2026Policy->quantitativeEquivalent((float) $average)
+                    : null;
+            }
+
             $subjectsData[] = [
                 'name' => $subject->subject_name,
-                'blocks' => $blocks,
-                'averages' => $this->reportComputer->formativeByStudent($blocks, $studentIdList),
+                'averages' => $averages,
+                'equivalents' => $equivalents,
             ];
+        }
+
+        $qualitativeByStudent = [];
+        $behaviorByStudent = [];
+        $qualitativeService = app(QualitativeGradeService::class);
+        foreach ($qualitativeSubjects as $qualitativeSubject) {
+            $indicators = array_values(array_map(
+                fn (array $indicator): array => ['id' => (int) $indicator['id'], 'name' => (string) ($indicator['name'] ?? '')],
+                $qualitativeService->loadIndicators($qualitativeSubject['type'], $gradeId),
+            ));
+            $grades = $studentIdList !== [] && $indicators !== []
+                ? $qualitativeService->loadGrades(
+                    $qualitativeSubject['type'],
+                    $yearId,
+                    $qualitativeSubject['id'],
+                    $gradeId,
+                    (int) $period->id,
+                    $studentIdList,
+                    $indicators,
+                )
+                : [];
+
+            foreach ($studentIdList as $studentId) {
+                $values = array_map(
+                    fn (array $indicator): mixed => $grades[$studentId.'_'.$indicator['id']] ?? null,
+                    $indicators,
+                );
+                $averageLetter = $qualitativeService->calculateAverageFromValues($qualitativeSubject['type'], $values);
+                $qualitativeByStudent[$studentId][] = [
+                    'name' => $qualitativeSubject['name'],
+                    'averageLetter' => $averageLetter,
+                    'averageNumeric' => $qualitativeSubject['type'] === 'reading_promotion'
+                        ? $qualitativeService->readingAverage($values)
+                        : null,
+                ];
+
+                if ($qualitativeSubject['type'] === 'classroom_support') {
+                    $behaviorByStudent[$studentId][] = [
+                        'name' => $qualitativeSubject['name'],
+                        'averageLetter' => $averageLetter,
+                        'indicators' => array_map(
+                            fn (array $indicator, int $index): array => [
+                                'name' => $indicator['name'],
+                                'value' => $values[$index] ?? null,
+                                'label' => $values[$index] !== null
+                                    ? QualitativeGradeService::QUALITATIVE_LABELS[$values[$index]] ?? $values[$index]
+                                    : null,
+                            ],
+                            $indicators,
+                            array_keys($indicators),
+                        ),
+                    ];
+                }
+            }
+        }
+
+        $recommendationsByStudent = [];
+        foreach ($subjectsData as $subjectData) {
+            foreach ($subjectData['averages'] as $studentId => $average) {
+                if ($average !== null && $average < 7.0) {
+                    $recommendationsByStudent[$studentId][] = $subjectData['name'];
+                }
+            }
         }
 
         $school = $this->schoolConfig->getActiveSchool();
@@ -1335,8 +1421,12 @@ class GradebookPdfService
             'school' => $school,
             'students' => $students,
             'subjectsData' => $subjectsData,
+            'qualitativeByStudent' => $qualitativeByStudent,
+            'behaviorByStudent' => $behaviorByStudent,
+            'recommendationsByStudent' => $recommendationsByStudent,
             'partialNumber' => $partialNumber,
             'trimesterName' => $period->trimester_name,
+            'levelName' => $gradeData->nivel->nivel_name ?? '',
             'gradeName' => $gradeName,
             'shiftName' => data_get($gradeData, 'nivel.shift.shift_name', ''),
             'yearName' => $year->year_name ?? '',
@@ -1611,35 +1701,109 @@ class GradebookPdfService
 
                 $exam = $loaded?->exams->get($cell)?->get($studentId);
                 $project = $loaded?->projects->get($cell)?->get($studentId);
-
-                $fw = $formativeAvg !== null ? $formativeAvg * (($gradingScheme->formative_percentage ?? 70) / 100) : 0;
-                $ew = $exam?->grade !== null ? $exam->grade * (($gradingScheme->exam_percentage ?? 20) / 100) : 0;
-                $pw = $project?->grade !== null ? $project->grade * (($gradingScheme->project_percentage ?? 10) / 100) : 0;
-                $total = ($fw + $ew + $pw) > 0 ? round($fw + $ew + $pw, 2) : null;
+                $examGrade = $exam?->grade !== null ? (float) $exam->grade : null;
+                $projectGrade = $project?->grade !== null ? (float) $project->grade : null;
 
                 $periodGrades[] = [
                     'formative' => $formativeAvg,
-                    'exam' => $exam?->grade,
-                    'project' => $project?->grade,
-                    'total' => $total,
+                    'exam' => $examGrade,
+                    'project' => $projectGrade,
+                    'total' => $this->gradebook2026Policy->trimesterAverage(
+                        $formativeAvg,
+                        $examGrade,
+                        $projectGrade,
+                        $gradingScheme,
+                    ),
                 ];
             }
 
             $supTotal = $allSupExams->get($subjectId)?->grade;
 
             $annualTotal = null;
-            $validTotals = array_column(array_filter($periodGrades, fn ($pg) => $pg['total'] !== null), 'total');
-            if (count($validTotals) > 0) {
-                $annualTotal = round(array_sum($validTotals) / count($validTotals), 2);
+            $validTotals = array_column(array_filter(
+                array_slice($periodGrades, 0, 3),
+                fn (array $pg): bool => $pg['total'] !== null,
+            ), 'total');
+            if ($periods->count() >= 3 && count($validTotals) === 3) {
+                $annualTotal = $this->gradebook2026Policy->annualAverage(
+                    (float) $validTotals[0],
+                    (float) $validTotals[1],
+                    (float) $validTotals[2],
+                );
             }
+
+            $eligibleForSupplementary = $this->gradebook2026Policy->isSupplementaryEligible($annualTotal);
+            $passedSupplementary = $eligibleForSupplementary && $supTotal !== null && $supTotal >= 7;
+            $finalTotal = $this->gradebook2026Policy->annualFinalGrade($annualTotal, $supTotal);
+            $subjectStatus = match (true) {
+                $annualTotal === null => 'Sin datos',
+                $annualTotal >= 7 => 'Aprobado',
+                $passedSupplementary => 'Aprobado por supletorio',
+                $eligibleForSupplementary && $supTotal === null => 'Supletorio pendiente',
+                $eligibleForSupplementary => 'No alcanza 7,00 en supletorio',
+                default => 'Requiere revisión de promoción',
+            };
 
             $subjectsData[] = [
                 'name' => $subject->subject_name,
                 'periods' => $periodGrades,
                 'supletorio' => $supTotal,
                 'annual' => $annualTotal,
+                'final' => $finalTotal,
+                'equivalent' => $finalTotal !== null
+                    ? $this->gradebook2026Policy->quantitativeEquivalent((float) $finalTotal)
+                    : null,
+                'status' => $subjectStatus,
             ];
         }
+
+        $hasThreeTrimesters = $periods->count() >= 3;
+        $hasSubjects = $subjectsData !== [];
+        $hasCompleteSubjectGrades = $hasSubjects && collect($subjectsData)->every(
+            fn (array $subjectData): bool => $subjectData['final'] !== null,
+        );
+        $allSubjectsPassed = $hasCompleteSubjectGrades && collect($subjectsData)->every(
+            fn (array $subjectData): bool => $subjectData['final'] >= 7,
+        );
+        $hasPendingSupplementary = collect($subjectsData)->contains(
+            fn (array $subjectData): bool => $subjectData['status'] === 'Supletorio pendiente',
+        );
+        $promotionStatus = match (true) {
+            ! $hasThreeTrimesters => 'Año lectivo en curso',
+            ! $hasCompleteSubjectGrades => 'Pendiente de registro',
+            $allSubjectsPassed => 'PROMOVIDO',
+            $hasPendingSupplementary => 'Pendiente de supletorio',
+            default => 'Requiere validación institucional',
+        };
+        $recommendations = collect($subjectsData)
+            ->filter(fn (array $subjectData): bool => $subjectData['final'] !== null && $subjectData['final'] < 7)
+            ->pluck('name')
+            ->values()
+            ->all();
+
+        $periodAverages = [];
+        for ($periodIndex = 0; $periodIndex < 3; $periodIndex++) {
+            $periodTotals = collect($subjectsData)
+                ->map(fn (array $subjectData): ?float => $subjectData['periods'][$periodIndex]['total'] ?? null)
+                ->filter(fn (?float $total): bool => $total !== null)
+                ->all();
+
+            $periodAverages[] = count($periodTotals) > 0
+                ? $this->gradebook2026Policy->truncate(array_sum($periodTotals) / count($periodTotals))
+                : null;
+        }
+
+        $finalTotals = array_column(array_filter(
+            $subjectsData,
+            fn (array $subjectData): bool => $subjectData['final'] !== null,
+        ), 'final');
+        $annualAverage = $hasCompleteSubjectGrades && ! $hasPendingSupplementary && $finalTotals !== []
+            ? $this->gradebook2026Policy->truncate(array_sum($finalTotals) / count($finalTotals))
+            : null;
+        $annualSummary = [
+            'periodAverages' => $periodAverages,
+            'annualAverage' => $annualAverage,
+        ];
 
         $attendanceSummary = [
             'justified' => 0,
@@ -1675,13 +1839,19 @@ class GradebookPdfService
             'qualSubjectsData' => $qualSubjectsData,
             'periods' => $periods,
             'attendanceSummary' => $attendanceSummary,
+            'annualSummary' => $annualSummary,
+            'promotionStatus' => $promotionStatus,
+            'recommendations' => $recommendations,
             'gradeName' => $gradeName,
+            'levelName' => $gradeData->nivel->nivel_name ?? '',
             'gradeId' => $gradeId,
             'yearId' => $yearId,
-            'shiftName' => $gradeData->nivel?->shift?->shift_name ?? '',
+            'shiftName' => $gradeData->nivel->shift->shift_name ?? '',
             'yearName' => $year->year_name ?? '',
             'teacherName' => $ctx['teacher_name'] ?? '',
             'gradingScheme' => $gradingScheme,
+            'formativePercentage' => $gradingScheme->formative_percentage ?? 70,
+            'summativePercentage' => ($gradingScheme->exam_percentage ?? 20) + ($gradingScheme->project_percentage ?? 10),
             'generatedAt' => now()->format('d/m/Y H:i'),
         ];
 
@@ -1912,13 +2082,19 @@ class GradebookPdfService
                 'letter' => $letter,
                 'obs' => $obsKey,
                 'score' => $totalScore,
+                'values' => $values,
             ];
         }
+
+        $annualLetter = count($periodGrades) >= 3
+            ? $qualitative->calculateAverageFromPeriods($type, array_column(array_slice($periodGrades, 0, 3), 'values'))
+            : null;
 
         return [
             'name' => $subject->subject_name,
             'type' => $type,
             'periods' => $periodGrades,
+            'annualLetter' => $annualLetter ?? '—',
         ];
     }
 
