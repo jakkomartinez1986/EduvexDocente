@@ -1,8 +1,15 @@
 <?php
 
+use App\Models\Academic\GradeBook\Summaries\Subjects\Activity;
+use App\Models\Academic\GradeBook\Summaries\Subjects\ActivityGrade;
+use App\Models\Academic\GradeBook\Summaries\Subjects\AssessmentBlock;
+use App\Models\Academic\GradeBook\Summaries\Subjects\StudentExam;
+use App\Models\Academic\GradeBook\Summaries\Subjects\StudentProject;
+use App\Models\Academic\GradeBook\Summaries\Supplementary\SupplementaryExam;
 use App\Models\Identity\Users\Student;
 use App\Models\Management\Enrollments\StudentEnrollment;
 use App\Models\Setting\EducationalSettings\Subject;
+use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Services\Academic\PdfReportCache;
 use App\Services\Reports\GradebookPdfService;
@@ -149,6 +156,155 @@ it('no repite asignaturas en el reporte formativo del tutor aunque haya varios h
         'teacher_id' => $context['teacher']->id,
         'student_id' => $student->id,
         'trimester_id' => $context['trimester']->id,
+        'teacher_name' => $context['teacher']->user->fullname,
+    ]);
+
+    expect($result['binary'])->toBe('pdf-binary');
+});
+
+it('incluye valoraciones trimestrales agrupadas por estudiante en el reporte del parcial', function (): void {
+    $context = academicContext();
+    $context['nivel']->update(['nivel_name' => 'Bachillerato General']);
+    createTutorSchedule($context);
+
+    $student = Student::factory()->create();
+    StudentEnrollment::factory()->create([
+        'student_id' => $student->id,
+        'grade_id' => $context['grade']->id,
+        'year_id' => $context['year']->id,
+        'academic_year' => $context['year']->year_name,
+    ]);
+
+    $pdf = Mockery::mock(DomPdf::class);
+    $pdf->shouldReceive('setPaper')->once()->with('a4', 'landscape')->andReturnSelf();
+    $pdf->shouldReceive('setOption')->times(7)->andReturnSelf();
+    $pdf->shouldReceive('output')->once()->andReturn('pdf-binary');
+
+    Pdf::shouldReceive('loadView')
+        ->once()
+        ->with('pdf.tutor-all-students-formative-partial', Mockery::on(
+            fn (array $data): bool => isset($data['qualitativeByStudent'][$student->id][0])
+                && $data['qualitativeByStudent'][$student->id][0]['name'] === 'Acompañamiento integral en el aula'
+                && count($data['behaviorByStudent'][$student->id][0]['indicators']) > 0
+                && $data['levelName'] === $context['nivel']->nivel_name
+                && array_key_exists('equivalents', $data['subjectsData'][0]),
+        ))
+        ->andReturn($pdf);
+
+    $result = app(GradebookPdfService::class)->tutorAllFormativePartial([
+        'teacher_id' => $context['teacher']->id,
+        'trimester_id' => $context['trimester']->id,
+        'partial_number' => 1,
+        'teacher_name' => $context['teacher']->user->fullname,
+    ]);
+
+    expect($result['binary'])->toBe('pdf-binary');
+});
+
+it('aplica la nota final de 7 al aprobar el supletorio en el informe anual', function (): void {
+    $context = academicContext();
+    $context['scheme']->update([
+        'formative_percentage' => 70,
+        'summative_percentage' => 30,
+        'exam_percentage' => 20,
+        'project_percentage' => 10,
+    ]);
+    createTutorSchedule($context);
+
+    $student = Student::factory()->create();
+    StudentEnrollment::factory()->create([
+        'student_id' => $student->id,
+        'grade_id' => $context['grade']->id,
+        'year_id' => $context['year']->id,
+        'academic_year' => $context['year']->year_name,
+    ]);
+
+    $periods = [
+        $context['trimester'],
+        AcademicPeriod::factory()->create([
+            'year_id' => $context['year']->id,
+            'trimester_name' => 'Segundo Trimestre',
+        ]),
+        AcademicPeriod::factory()->create([
+            'year_id' => $context['year']->id,
+            'trimester_name' => 'Tercer Trimestre',
+        ]),
+    ];
+
+    foreach ($periods as $period) {
+        $block = AssessmentBlock::factory()->create([
+            'subject_id' => $context['subject']->id,
+            'grade_id' => $context['grade']->id,
+            'trimester_id' => $period->id,
+            'year_id' => $context['year']->id,
+            'teacher_id' => $context['teacher']->id,
+        ]);
+        $activity = Activity::factory()->create(['assessment_block_id' => $block->id]);
+
+        ActivityGrade::factory()->create([
+            'activity_id' => $activity->id,
+            'student_id' => $student->id,
+            'grade' => 6.0,
+            'recorded_by' => $context['teacher']->user_id,
+        ]);
+        StudentExam::create([
+            'student_id' => $student->id,
+            'subject_id' => $context['subject']->id,
+            'grade_id' => $context['grade']->id,
+            'trimester_id' => $period->id,
+            'year_id' => $context['year']->id,
+            'grade' => 6.0,
+            'recorded_by' => $context['teacher']->user_id,
+        ]);
+        StudentProject::create([
+            'student_id' => $student->id,
+            'subject_id' => $context['subject']->id,
+            'grade_id' => $context['grade']->id,
+            'trimester_id' => $period->id,
+            'year_id' => $context['year']->id,
+            'grade' => 6.0,
+            'recorded_by' => $context['teacher']->user_id,
+        ]);
+    }
+
+    AcademicPeriod::query()->create([
+        'year_id' => $context['year']->id,
+        'trimester_name' => 'Supletorios 2027',
+        'start_date' => now()->subDays(10)->toDateString(),
+        'end_date' => now()->toDateString(),
+        'grading_open_date' => now()->subDays(10)->toDateString(),
+        'grading_close_date' => now()->toDateString(),
+        'is_supletorio' => true,
+        'status' => 1,
+    ]);
+    SupplementaryExam::create([
+        'student_id' => $student->id,
+        'subject_id' => $context['subject']->id,
+        'grade_id' => $context['grade']->id,
+        'year_id' => $context['year']->id,
+        'grade' => 8.5,
+        'recorded_by' => $context['teacher']->user_id,
+    ]);
+
+    $pdf = Mockery::mock(DomPdf::class);
+    $pdf->shouldReceive('setPaper')->once()->with('a4', 'portrait')->andReturnSelf();
+    $pdf->shouldReceive('setOption')->times(7)->andReturnSelf();
+    $pdf->shouldReceive('output')->once()->andReturn('pdf-binary');
+
+    Pdf::shouldReceive('loadView')
+        ->once()
+        ->with('pdf.student-annual-report', Mockery::on(
+            fn (array $data): bool => $data['subjectsData'][0]['annual'] === 6.0
+                && $data['subjectsData'][0]['supletorio'] === 8.5
+                && $data['subjectsData'][0]['final'] === 7.0
+                && $data['annualSummary']['annualAverage'] === 7.0
+                && $data['promotionStatus'] === 'PROMOVIDO',
+        ))
+        ->andReturn($pdf);
+
+    $result = app(GradebookPdfService::class)->studentAnnual([
+        'teacher_id' => $context['teacher']->id,
+        'student_id' => $student->id,
         'teacher_name' => $context['teacher']->user->fullname,
     ]);
 
