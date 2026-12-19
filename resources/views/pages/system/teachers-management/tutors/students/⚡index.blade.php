@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 use App\Models\Identity\Users\Student;
+use App\Models\Management\Enrollments\StudentEnrollment;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Services\AcademicYearService;
 use Flux\Flux;
@@ -12,15 +13,22 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Title('Mis Estudiantes')] class extends Component {
+new #[Title('Mis Estudiantes')] class extends Component
+{
     use WithPagination;
 
     public string $search = '';
+
     public int $perPage = 15;
+
     public string $gradeName = '';
+
     public string $shiftName = '';
+
     public bool $found = false;
+
     public int $gradeId = 0;
+
     public int $toggleId = 0;
 
     public function mount(): void
@@ -39,13 +47,14 @@ new #[Title('Mis Estudiantes')] class extends Component {
             ->with('grade.nivel.shift')
             ->first();
 
-        if (!$tutorSchedule) {
+        if (! $tutorSchedule) {
             $this->found = false;
+
             return;
         }
 
         $this->gradeId = $tutorSchedule->grade_id;
-        $this->gradeName = trim(($tutorSchedule->grade->grade_name ?? '') . ' / ' . ($tutorSchedule->grade->section ?? ''));
+        $this->gradeName = trim(($tutorSchedule->grade->grade_name ?? '').' / '.($tutorSchedule->grade->section ?? ''));
         $this->shiftName = $tutorSchedule->grade->nivel->shift->shift_name ?? '';
         $this->found = true;
     }
@@ -83,7 +92,7 @@ new #[Title('Mis Estudiantes')] class extends Component {
 
             Flux::toast(
                 variant: 'success',
-                text: "Estudiante {$user->fullname} " . ($user->status === 1 ? 'activado' : 'desactivado') . ' correctamente.'
+                text: "Estudiante {$user->fullname} ".($user->status === 1 ? 'activado' : 'desactivado').' correctamente.'
             );
         }
     }
@@ -108,9 +117,11 @@ new #[Title('Mis Estudiantes')] class extends Component {
             ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompañamiento integral en el aula%'))
             ->first();
 
-        if (!$tutorSchedule) return;
+        if (! $tutorSchedule) {
+            return;
+        }
 
-        $studentIds = \App\Models\Management\Enrollments\StudentEnrollment::where('year_id', $yearId)
+        $studentIds = StudentEnrollment::where('year_id', $yearId)
             ->where('grade_id', $tutorSchedule->grade_id)
             ->where('status', 'active')
             ->pluck('student_id');
@@ -131,7 +142,7 @@ new #[Title('Mis Estudiantes')] class extends Component {
 
     public function getRecordsProperty()
     {
-        if (!$this->found) {
+        if (! $this->found) {
             return collect();
         }
 
@@ -143,29 +154,27 @@ new #[Title('Mis Estudiantes')] class extends Component {
             ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompañamiento integral en el aula%'))
             ->first();
 
-        if (!$tutorSchedule) {
+        if (! $tutorSchedule) {
             return collect();
         }
 
         $gradeId = $tutorSchedule->grade_id;
 
-        $studentIds = \App\Models\Management\Enrollments\StudentEnrollment::where('year_id', $yearId)
+        $studentIds = StudentEnrollment::where('year_id', $yearId)
             ->where('grade_id', $gradeId)
             ->where('status', 'active')
             ->pluck('student_id');
 
         $query = Student::query()
-            ->with(['user'])
+            ->with(['user', 'representatives.user'])
             ->whereIn('students.id', $studentIds);
 
         return $query
-            ->when($this->search, fn ($q) =>
-                $q->where('student_code', 'like', "%{$this->search}%")
-                    ->orWhereHas('user', fn ($u) =>
-                        $u->where('name', 'like', "%{$this->search}%")
-                            ->orWhere('lastname', 'like', "%{$this->search}%")
-                            ->orWhere('dni', 'like', "%{$this->search}%")
-                    )
+            ->when($this->search, fn ($q) => $q->where('student_code', 'like', "%{$this->search}%")
+                ->orWhereHas('user', fn ($u) => $u->where('name', 'like', "%{$this->search}%")
+                    ->orWhere('lastname', 'like', "%{$this->search}%")
+                    ->orWhere('dni', 'like', "%{$this->search}%")
+                )
             )
             ->orderByRaw("COALESCE(NULLIF((SELECT u.lastname FROM users u WHERE u.id = students.user_id), ''), 'zzz')")
             ->paginate($this->perPage);
@@ -173,7 +182,9 @@ new #[Title('Mis Estudiantes')] class extends Component {
 
     public function getStudentCount(): int
     {
-        if (!$this->found) return 0;
+        if (! $this->found) {
+            return 0;
+        }
 
         $teacherId = auth()->user()->teacher?->id;
         $yearId = app(AcademicYearService::class)->getActiveYearId();
@@ -183,9 +194,11 @@ new #[Title('Mis Estudiantes')] class extends Component {
             ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompañamiento integral en el aula%'))
             ->first();
 
-        if (!$tutorSchedule) return 0;
+        if (! $tutorSchedule) {
+            return 0;
+        }
 
-        return \App\Models\Management\Enrollments\StudentEnrollment::where('year_id', $yearId)
+        return StudentEnrollment::where('year_id', $yearId)
             ->where('grade_id', $tutorSchedule->grade_id)
             ->where('status', 'active')
             ->count();
@@ -250,6 +263,7 @@ new #[Title('Mis Estudiantes')] class extends Component {
                         <tr class="border-b border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50">
                             <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Codigo') }}</th>
                             <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Nombre') }}</th>
+                            <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Representantes') }}</th>
                             <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('DNI') }}</th>
                             <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Email') }}</th>
                             <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Fecha Nac.') }}</th>
@@ -262,6 +276,20 @@ new #[Title('Mis Estudiantes')] class extends Component {
                             <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">
                                 <td class="px-4 py-3"><flux:badge color="blue">{{ $student->student_code }}</flux:badge></td>
                                 <td class="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">{{ $student->user?->fullname ?? '-' }}</td>
+                                <td class="px-4 py-3">
+                                    <div class="space-y-1">
+                                        @forelse ($student->representatives as $representative)
+                                            <div>
+                                                <span class="block text-xs font-medium text-zinc-900 dark:text-zinc-100">{{ $representative->user?->fullname ?? '-' }}</span>
+                                                @if ($representative->user?->cellphone)
+                                                    <span class="block text-[11px] text-zinc-500 dark:text-zinc-400">{{ $representative->user->cellphone }}</span>
+                                                @endif
+                                            </div>
+                                        @empty
+                                            <span class="inline-flex rounded-full bg-red-50 px-2 py-1 text-xs font-medium text-red-700 dark:bg-red-900/30 dark:text-red-400">{{ __('rep / no registrado') }}</span>
+                                        @endforelse
+                                    </div>
+                                </td>
                                 <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">{{ $student->user?->dni }}</td>
                                 <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">{{ $student->user?->email }}</td>
                                 <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">{{ $student->birth_date?->format('d/m/Y') ?? '-' }}</td>
@@ -283,7 +311,7 @@ new #[Title('Mis Estudiantes')] class extends Component {
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="px-4 py-16 text-center">
+                                <td colspan="8" class="px-4 py-16 text-center">
                                     <flux:icon.academic-cap class="mx-auto mb-3 size-10 text-zinc-300 dark:text-zinc-600" />
                                     <flux:text variant="subtle" class="text-sm">{{ __('No se encontraron estudiantes en este grado.') }}</flux:text>
                                 </td>
