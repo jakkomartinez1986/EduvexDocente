@@ -10,15 +10,22 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Title('Estudiantes')] class extends Component {
+new #[Title('Estudiantes')] class extends Component
+{
     use WithPagination;
 
     public string $search = '';
+
     public int $perPage = 15;
+
     public bool $isTutor = false;
+
     public bool $isDocente = false;
+
     public bool $isAdmin = false;
+
     public string $sortField = 'id';
+
     public string $sortDirection = 'desc';
 
     public function mount(): void
@@ -36,7 +43,9 @@ new #[Title('Estudiantes')] class extends Component {
     public function sortBy(string $field): void
     {
         $allowed = ['id', 'lastname', 'name', 'dni'];
-        if (!in_array($field, $allowed)) return;
+        if (! in_array($field, $allowed)) {
+            return;
+        }
         if ($this->sortField === $field) {
             $this->sortDirection = $this->sortDirection === 'asc' ? 'desc' : 'asc';
         } else {
@@ -97,7 +106,7 @@ new #[Title('Estudiantes')] class extends Component {
     //         'dni' => 'users.dni',
     //         default => 'students.id',
     //     };
-        
+
     //     return $query
     //         ->select('students.*')
     //         ->leftJoin('users', 'students.user_id', '=', 'users.id')
@@ -134,6 +143,7 @@ new #[Title('Estudiantes')] class extends Component {
             )
             ->with([
                 'user',
+                'representatives.user',
 
                 // Una sola matrícula activa del año actual
                 'enrollments' => function ($query) use ($yearId) {
@@ -154,7 +164,7 @@ new #[Title('Estudiantes')] class extends Component {
         if ($this->isDocente || $this->isTutor) {
             $teacher = auth()->user()->teacher;
 
-            if (!$teacher) {
+            if (! $teacher) {
                 $query->whereIn('students.id', []);
             } else {
                 $gradeIds = $teacher
@@ -256,6 +266,7 @@ new #[Title('Estudiantes')] class extends Component {
             ->orderBy($sortColumn, $sortDirection)
             ->paginate($perPage);
     }
+
     public function toggleStatus(Student $student): void
     {
         $user = $student->user;
@@ -265,7 +276,7 @@ new #[Title('Estudiantes')] class extends Component {
 
             Flux::toast(
                 variant: 'success',
-                text: "Estudiante {$user->fullname} " . ($user->status === 1 ? 'activado' : 'desactivado') . ' correctamente.'
+                text: "Estudiante {$user->fullname} ".($user->status === 1 ? 'activado' : 'desactivado').' correctamente.'
             );
         }
     }
@@ -317,6 +328,7 @@ new #[Title('Estudiantes')] class extends Component {
                             {{ __('Nombre') }}
                             @if($this->sortField === 'lastname' && $this->sortDirection === 'asc') <flux:icon.chevron-up class="size-3 inline" /> @elseif($this->sortField === 'lastname') <flux:icon.chevron-down class="size-3 inline" /> @endif
                         </th>
+                        <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Representantes') }}</th>
                         <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400 cursor-pointer hover:text-zinc-900 dark:hover:text-zinc-100" wire:click="sortBy('dni')">
                             {{ __('DNI') }}
                             @if($this->sortField === 'dni' && $this->sortDirection === 'asc') <flux:icon.chevron-up class="size-3 inline" /> @elseif($this->sortField === 'dni') <flux:icon.chevron-down class="size-3 inline" /> @endif
@@ -340,6 +352,20 @@ new #[Title('Estudiantes')] class extends Component {
                                 @endif
                             </td>
                             <td class="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">{{ $student->user?->fullname ?? '-' }}</td>
+                            <td class="px-4 py-3">
+                                <div class="space-y-1">
+                                    @forelse ($student->representatives as $representative)
+                                        <div>
+                                            <span class="block text-xs font-medium text-zinc-900 dark:text-zinc-100">{{ $representative->user?->fullname ?? '-' }}</span>
+                                            @if ($representative->user?->cellphone)
+                                                <span class="block text-[11px] text-zinc-500 dark:text-zinc-400">{{ $representative->user->cellphone }}</span>
+                                            @endif
+                                        </div>
+                                    @empty
+                                        <span class="inline-flex rounded-full bg-red-50 px-2 py-1 text-xs font-medium text-red-700 dark:bg-red-900/30 dark:text-red-400">{{ __('rep / no registrado') }}</span>
+                                    @endforelse
+                                </div>
+                            </td>
                             <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">{{ $student->user?->dni }}</td>
                             <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">{{ $student->user?->email }}</td>
                             <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">{{ $student->birth_date?->format('d/m/Y') ?? '-' }}</td>
@@ -367,7 +393,7 @@ new #[Title('Estudiantes')] class extends Component {
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="px-4 py-16 text-center">
+                            <td colspan="9" class="px-4 py-16 text-center">
                                 <flux:icon.academic-cap class="mx-auto mb-3 size-10 text-zinc-300 dark:text-zinc-600" />
                                 <flux:text variant="subtle" class="text-sm">{{ __('No se encontraron estudiantes.') }}</flux:text>
                                 <flux:text variant="subtle" class="text-xs mt-1">{{ __('Intente con otros terminos de busqueda.') }}</flux:text>
