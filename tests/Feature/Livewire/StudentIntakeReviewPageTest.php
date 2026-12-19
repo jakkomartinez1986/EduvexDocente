@@ -27,6 +27,8 @@ function intakeContext(): array
     $area = Area::factory()->create();
     $subject = Subject::factory()->create(['area_id' => $area->id]);
     $teacher = Teacher::factory()->create();
+    Role::query()->firstOrCreate(['name' => 'DOCENTE', 'guard_name' => 'web'], ['description' => 'Docente']);
+    $teacher->user->assignRole('DOCENTE');
     $trimester = AcademicPeriod::factory()->create(['year_id' => $year->id]);
     ClassSchedule::factory()->create([
         'year_id' => $year->id,
