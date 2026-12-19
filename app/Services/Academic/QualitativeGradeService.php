@@ -21,7 +21,7 @@ final class QualitativeGradeService
     public const QUALITATIVE_LABELS = [
         'S' => 'Siempre',
         'F' => 'Frecuentemente',
-        'O' => 'Ocacionalmente',
+        'O' => 'Ocasionalmente',
         'N' => 'Nunca',
     ];
 
@@ -317,6 +317,35 @@ final class QualitativeGradeService
     }
 
     /**
+     * @param  array<int, array<int, mixed>>  $periodValues
+     */
+    public function calculateAverageFromPeriods(string $type, array $periodValues): ?string
+    {
+        if ($periodValues === []) {
+            return null;
+        }
+
+        if ($type === 'career_guidance') {
+            $periodTotals = [];
+
+            foreach ($periodValues as $values) {
+                if ($this->calculateCareerGuidanceAverage($values) === null) {
+                    return null;
+                }
+
+                $periodTotals[] = array_sum(array_map(
+                    fn (string $value): int => self::CAREER_GUIDANCE_VALUE_MAP[$value],
+                    $values,
+                ));
+            }
+
+            return $this->careerGuidanceLetterForTotal(array_sum($periodTotals) / count($periodTotals));
+        }
+
+        return $this->calculateAverageFromValues($type, array_merge(...$periodValues));
+    }
+
+    /**
      * @param  array<int, mixed>  $values
      */
     public function readingAverage(array $values): ?int
@@ -377,8 +406,13 @@ final class QualitativeGradeService
             $total += self::CAREER_GUIDANCE_VALUE_MAP[$value];
         }
 
+        return $this->careerGuidanceLetterForTotal($total);
+    }
+
+    private function careerGuidanceLetterForTotal(float $total): ?string
+    {
         foreach (self::CAREER_GUIDANCE_LETTER_TABLE as $range) {
-            if ($total >= $range['min'] && $total <= $range['max']) {
+            if ($total >= $range['min'] && $total < $range['max'] + 1) {
                 return $range['letter'];
             }
         }
