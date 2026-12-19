@@ -1352,7 +1352,10 @@ class GradebookPdfService
         $behaviorByStudent = [];
         $qualitativeService = app(QualitativeGradeService::class);
         foreach ($qualitativeSubjects as $qualitativeSubject) {
-            $indicators = $qualitativeService->loadIndicators($qualitativeSubject['type'], $gradeId);
+            $indicators = array_values(array_map(
+                fn (array $indicator): array => ['id' => (int) $indicator['id'], 'name' => (string) ($indicator['name'] ?? '')],
+                $qualitativeService->loadIndicators($qualitativeSubject['type'], $gradeId),
+            ));
             $grades = $studentIdList !== [] && $indicators !== []
                 ? $qualitativeService->loadGrades(
                     $qualitativeSubject['type'],
@@ -1423,7 +1426,7 @@ class GradebookPdfService
             'recommendationsByStudent' => $recommendationsByStudent,
             'partialNumber' => $partialNumber,
             'trimesterName' => $period->trimester_name,
-            'levelName' => $gradeData->nivel?->nivel_name ?? '',
+            'levelName' => $gradeData->nivel->nivel_name ?? '',
             'gradeName' => $gradeName,
             'shiftName' => data_get($gradeData, 'nivel.shift.shift_name', ''),
             'yearName' => $year->year_name ?? '',
@@ -1840,15 +1843,15 @@ class GradebookPdfService
             'promotionStatus' => $promotionStatus,
             'recommendations' => $recommendations,
             'gradeName' => $gradeName,
-            'levelName' => $gradeData->nivel?->nivel_name ?? '',
+            'levelName' => $gradeData->nivel->nivel_name ?? '',
             'gradeId' => $gradeId,
             'yearId' => $yearId,
-            'shiftName' => $gradeData->nivel?->shift?->shift_name ?? '',
+            'shiftName' => $gradeData->nivel->shift->shift_name ?? '',
             'yearName' => $year->year_name ?? '',
             'teacherName' => $ctx['teacher_name'] ?? '',
             'gradingScheme' => $gradingScheme,
-            'formativePercentage' => $gradingScheme?->formative_percentage ?? 70,
-            'summativePercentage' => ($gradingScheme?->exam_percentage ?? 20) + ($gradingScheme?->project_percentage ?? 10),
+            'formativePercentage' => $gradingScheme->formative_percentage ?? 70,
+            'summativePercentage' => ($gradingScheme->exam_percentage ?? 20) + ($gradingScheme->project_percentage ?? 10),
             'generatedAt' => now()->format('d/m/Y H:i'),
         ];
 
