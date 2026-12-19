@@ -105,6 +105,24 @@ final class Gradebook2026PolicyService
         return $this->truncate(($trimester1 + $trimester2 + $trimester3) / 3);
     }
 
+    public function isSupplementaryEligible(?float $annualAverage): bool
+    {
+        return $annualAverage !== null && $annualAverage >= 4.01 && $annualAverage <= 6.99;
+    }
+
+    public function annualFinalGrade(?float $annualAverage, ?float $supplementaryGrade): ?float
+    {
+        if ($annualAverage === null) {
+            return null;
+        }
+
+        if ($this->isSupplementaryEligible($annualAverage) && $supplementaryGrade !== null && $supplementaryGrade >= 7) {
+            return 7.0;
+        }
+
+        return $annualAverage;
+    }
+
     public function trimesterAverage(
         ?float $formativeAverage,
         ?float $examGrade,

@@ -78,6 +78,19 @@ it('calcula equivalencias cuantitativas sobre notas truncadas', function (): voi
         ->and($service->quantitativeEquivalent(1.99))->toBe('E-');
 });
 
+it('aplica el rango normativo y la nota final del supletorio', function (): void {
+    $service = app(Gradebook2026PolicyService::class);
+
+    expect($service->isSupplementaryEligible(4.0))->toBeFalse()
+        ->and($service->isSupplementaryEligible(4.01))->toBeTrue()
+        ->and($service->isSupplementaryEligible(6.99))->toBeTrue()
+        ->and($service->isSupplementaryEligible(7.0))->toBeFalse()
+        ->and($service->annualFinalGrade(6.06, 8.5))->toBe(7.0)
+        ->and($service->annualFinalGrade(6.06, 6.99))->toBe(6.06)
+        ->and($service->annualFinalGrade(4.0, 10.0))->toBe(4.0)
+        ->and($service->annualFinalGrade(null, 8.5))->toBeNull();
+});
+
 it('calcula el cierre trimestral con formativa 70, examen 20 y proyecto 10', function (): void {
     $scheme = GradingScheme::factory()->create([
         'formative_percentage' => 70,
