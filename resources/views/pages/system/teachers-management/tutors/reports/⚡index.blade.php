@@ -115,6 +115,11 @@ new #[Title('Reportes de Notas')] class extends Component {
         ]);
     }
 
+    public function getAllStudentsAnnualUrl(): string
+    {
+        return route('admin.teacher.tutor-grade-reports.pdf.all-students-annual');
+    }
+
     public function getAllStudentsFormativePartialUrl(): string
     {
         return route('admin.teacher.tutor-grade-reports.pdf.all-students-formative-partial', [
@@ -184,6 +189,16 @@ new #[Title('Reportes de Notas')] class extends Component {
                         <option value="{{ $trimester->id }}">{{ $trimester->trimester_name }}</option>
                     @endforeach
                 </flux:select>
+            </div>
+            <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+                <flux:button
+                    href="{{ $this->getAllStudentsAnnualUrl() }}"
+                    target="_blank"
+                    variant="filled"
+                    color="violet"
+                    icon="document-check">
+                    {{ __('Imprimir Reporte Anual de Todos') }}
+                </flux:button>
             </div>
             @if($this->selectedTrimesterId)
                 <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
