@@ -17,9 +17,17 @@ it('no muestra la escala numerica equivalente en los reportes pdf', function (st
         ->toContain('A+, A-, B+, B-, C+, C-, D+, D-, E+, E-');
 })->with([
     'qualitative-report' => ['qualitative-report.blade.php'],
-    'student-annual-report' => ['student-annual-report.blade.php'],
     'student-trimester-report' => ['student-trimester-report.blade.php'],
 ]);
+
+it('muestra la escala cualitativa normativa en el informe anual', function (): void {
+    $source = file_get_contents(resource_path('views/pdf/student-annual-report.blade.php'));
+
+    expect($source)
+        ->toContain('A+ = 10,00')
+        ->not->toContain('35-36')
+        ->not->toContain('10 o menos');
+});
 
 it('mantiene la escala equivalente en la tabla cualitativa del gradebook', function (): void {
     $source = file_get_contents(resource_path('views/pages/system/teachers-management/teachers/gradebook/⚡qualitative-grade-table.blade.php'));
