@@ -93,6 +93,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/pdf/student-formative-trimester', [GradebookPdfController::class, 'tutorStudentFormativeByTrimester'])->name('pdf.student-formative-trimester');
         Route::get('/pdf/all-students-trimester', [GradebookPdfController::class, 'tutorAllStudentsTrimesterReport'])->name('pdf.all-students-trimester');
         Route::get('/pdf/all-students-formative-partial', [GradebookPdfController::class, 'tutorAllStudentsFormativePartialReport'])->name('pdf.all-students-formative-partial');
+        Route::get('/pdf/all-students-annual', [GradebookPdfController::class, 'tutorAllStudentsAnnualReport'])->name('pdf.all-students-annual');
         Route::get('/pdf/student-annual-report', [GradebookPdfController::class, 'studentAnnualReport'])->name('pdf.student-annual-report');
         Route::get('/pdf/student-trimester-report', [GradebookPdfController::class, 'studentTrimesterReport'])->name('pdf.student-trimester-report');
     });

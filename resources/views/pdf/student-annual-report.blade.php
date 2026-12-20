@@ -57,7 +57,7 @@
     </style>
 </head>
 <body>
-    <table class="header">
+<table class="header">
         <tr>
             <td class="logo">
                 @if ($school && $school->report_logo_path)
@@ -189,6 +189,16 @@
         </table>
     @endif
 
+    @php
+        $behavioralQual = collect($qualSubjectsData ?? [])->first(fn ($q) => ($q['type'] ?? '') === 'classroom_support');
+        $behaviorRecommendations = [];
+        if ($behavioralQual) {
+            $annualLetter = strtoupper((string) ($behavioralQual['annualLetter'] ?? ''));
+            if (in_array($annualLetter, ['N', 'O', 'D+', 'D-', 'E+', 'E-', 'C-', 'C+'], true)) {
+                $behaviorRecommendations[] = ($behavioralQual['name'] ?? __('Acompañamiento integral en el aula')).' ('.$annualLetter.')';
+            }
+        }
+    @endphp
     <div class="section-title slate">{{ __('Evaluación comportamental') }}</div>
     <table class="behavior-table">
         <thead>
@@ -200,7 +210,13 @@
         </thead>
         <tbody>
             <tr>
-                <td colspan="3">{{ __('No hay una evaluación comportamental registrada en el sistema.') }}</td>
+                <td colspan="3">
+                    @if($behavioralQual)
+                        {{ $behavioralQual['name'] ?? __('Acompañamiento integral en el aula') }}: {{ __('Promedio final') }} {{ $behavioralQual['annualLetter'] ?? '—' }}
+                    @else
+                        {{ __('No hay una evaluación comportamental registrada en el sistema.') }}
+                    @endif
+                </td>
             </tr>
         </tbody>
     </table>
@@ -210,11 +226,14 @@
         @if(count($recommendations) > 0)
             <p>{{ __('Asignaturas que requieren refuerzo:') }} {{ implode(', ', $recommendations) }}.</p>
             <p>{{ __('Se recomienda completar el refuerzo pedagógico planificado por la institución y dar seguimiento al progreso del estudiante.') }}</p>
-        @else
-            <p>{{ __('No se registran asignaturas cuantitativas con promedio final igual o menor a 6,99.') }}</p>
+        @endif
+        @if(count($behaviorRecommendations) > 0)
+            <p>{{ __('Acompañamiento/comportamiento: se recomienda reforzar') }} {{ implode(', ', $behaviorRecommendations) }} {{ __('mediante seguimiento y actividades de acompañamiento integral.') }}</p>
+        @endif
+        @if(count($recommendations) === 0 && count($behaviorRecommendations) === 0)
+            <p>{{ __('No se registran asignaturas cuantitativas con promedio final igual o menor a 6,99 ni alertas de acompañamiento comportamental.') }}</p>
         @endif
     </div>
-
     <div class="section-title amber">{{ __('Asistencia anual') }}</div>
     <table class="attendance-table">
         <thead>

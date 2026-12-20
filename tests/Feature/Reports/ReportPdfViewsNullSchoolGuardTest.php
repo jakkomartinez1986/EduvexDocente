@@ -21,6 +21,8 @@ it('blinda el distrit del encabezado contra una escuela nula en todas las vistas
     'tutor-all-students-formative-partial' => ['tutor-all-students-formative-partial.blade.php'],
     'student-trimester-report' => ['student-trimester-report.blade.php'],
     'student-annual-report' => ['student-annual-report.blade.php'],
+    'student-annual-report-body' => ['partials/student-annual-report-body.blade.php'],
+
 ]);
 
 it('renderiza el reporte rediseñado del parcial con una sola firma del docente tutor', function (): void {
