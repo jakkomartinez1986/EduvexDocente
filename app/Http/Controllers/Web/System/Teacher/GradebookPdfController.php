@@ -114,6 +114,15 @@ class GradebookPdfController extends Controller
         return $this->dispatchStudent($request, GradebookPdfService::STUDENT_ANNUAL, 'Reporte anual del estudiante');
     }
 
+    public function tutorAllStudentsAnnualReport(Request $request): mixed
+    {
+        return $this->dispatchGradebook(
+            GradebookPdfService::TUTOR_ALL_ANNUAL,
+            $this->teacherContext(),
+            'Reporte anual de todos los estudiantes',
+        );
+    }
+
     private function dispatchSubject(Request $request, string $type, string $title)
     {
         $validated = $this->castIds($request->validate([

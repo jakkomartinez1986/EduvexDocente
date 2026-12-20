@@ -138,7 +138,7 @@ it('no repite asignaturas en el reporte formativo del tutor aunque haya varios h
     ]);
 
     $pdf = Mockery::mock(DomPdf::class);
-    $pdf->shouldReceive('setPaper')->once()->with('a4', 'landscape')->andReturnSelf();
+    $pdf->shouldReceive('setPaper')->once()->with('a4', 'portrait')->andReturnSelf();
     $pdf->shouldReceive('setOption')->times(7)->andReturnSelf();
     $pdf->shouldReceive('output')->once()->andReturn('pdf-binary');
 
@@ -176,7 +176,7 @@ it('incluye valoraciones trimestrales agrupadas por estudiante en el reporte del
     ]);
 
     $pdf = Mockery::mock(DomPdf::class);
-    $pdf->shouldReceive('setPaper')->once()->with('a4', 'landscape')->andReturnSelf();
+    $pdf->shouldReceive('setPaper')->once()->with('a4', 'portrait')->andReturnSelf();
     $pdf->shouldReceive('setOption')->times(7)->andReturnSelf();
     $pdf->shouldReceive('output')->once()->andReturn('pdf-binary');
 
