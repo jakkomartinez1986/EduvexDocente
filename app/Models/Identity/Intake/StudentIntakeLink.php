@@ -31,7 +31,7 @@ use Illuminate\Support\Carbon;
  * @use HasFactory<StudentIntakeLinkFactory>
  */
 #[Fillable([
-    'grade_id', 'year_id', 'type', 'token_hash', 'expires_at',
+    'grade_id', 'year_id', 'type', 'token_hash', 'token_encrypted', 'expires_at',
     'max_uses', 'uses_count', 'is_revoked', 'created_by', 'last_used_at',
 ])]
 class StudentIntakeLink extends Model
@@ -44,6 +44,7 @@ class StudentIntakeLink extends Model
         return [
             'grade_id' => 'integer',
             'year_id' => 'integer',
+            'token_encrypted' => 'encrypted',
             'expires_at' => 'datetime',
             'max_uses' => 'integer',
             'uses_count' => 'integer',
