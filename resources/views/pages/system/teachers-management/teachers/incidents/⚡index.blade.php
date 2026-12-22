@@ -333,7 +333,10 @@ new #[Title('Libro de Incidencias')] class extends Component
             }
 
             $activityGrades = ActivityGrade::where('student_id', $studentId)
-                ->whereHas('activity.assessmentBlock', fn ($q) => $q->where('subject_id', $subjectId)->where('year_id', $this->yearId)
+                ->whereHas('activity.assessmentBlock', fn ($q) => $q
+                    ->where('subject_id', $subjectId)
+                    ->where('year_id', $this->yearId)
+                    ->when($currentTrimesterId, fn ($qq) => $qq->where('trimester_id', $currentTrimesterId))
                 )
                 ->get();
             $grades = $activityGrades->pluck('grade')->filter();
@@ -1380,7 +1383,10 @@ new #[Title('Libro de Incidencias')] class extends Component
                 ->keyBy(fn ($row) => $row->student_id.':'.$row->subject_id);
 
             $activityGradesByPair = ActivityGrade::whereIn('student_id', $studentIds)
-                ->whereHas('activity.assessmentBlock', fn ($q) => $q->whereIn('subject_id', $subjectIds)->where('year_id', $this->yearId)
+                ->whereHas('activity.assessmentBlock', fn ($q) => $q
+                    ->whereIn('subject_id', $subjectIds)
+                    ->where('year_id', $this->yearId)
+                    ->when($currentTrimesterId, fn ($qq) => $qq->where('trimester_id', $currentTrimesterId))
                 )
                 ->with('activity.assessmentBlock')
                 ->get()
