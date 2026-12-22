@@ -340,7 +340,14 @@ new #[Title('Libro de Incidencias')] class extends Component
                 )
                 ->get();
             $grades = $activityGrades->pluck('grade')->filter();
-            $promF = $grades->count() > 0 ? round($grades->avg(), 1) : null;
+            $activityTotal = \App\Models\Academic\GradeBook\Summaries\Subjects\Activity::query()
+                ->whereHas('assessmentBlock', fn ($q) => $q
+                    ->where('subject_id', $subjectId)
+                    ->where('year_id', $this->yearId)
+                    ->when($gradeId, fn ($qq) => $qq->where('grade_id', $gradeId))
+                    ->when($currentTrimesterId, fn ($qq) => $qq->where('trimester_id', $currentTrimesterId)))
+                ->count();
+            $promF = $activityTotal > 0 ? round((float) $grades->sum() / $activityTotal, 1) : null;
 
             $hasLowSummative = false;
             $examGrade = null;
@@ -1364,6 +1371,7 @@ new #[Title('Libro de Incidencias')] class extends Component
 
         $homeworkCounts = collect();
         $activityGradesByPair = collect();
+        $activityTotalsBySubjectGrade = collect();
         $examGrades = collect();
         $projectGrades = collect();
         $notifCounts = collect();
@@ -1391,6 +1399,17 @@ new #[Title('Libro de Incidencias')] class extends Component
                 ->with('activity.assessmentBlock')
                 ->get()
                 ->groupBy(fn ($ag) => $ag->student_id.':'.$ag->activity?->assessmentBlock?->subject_id);
+
+            $activityTotalsBySubjectGrade = \App\Models\Academic\GradeBook\Summaries\Subjects\Activity::query()
+                ->whereHas('assessmentBlock', fn ($q) => $q
+                    ->whereIn('subject_id', $subjectIds)
+                    ->whereIn('grade_id', $gradeIds)
+                    ->where('year_id', $this->yearId)
+                    ->when($currentTrimesterId, fn ($qq) => $qq->where('trimester_id', $currentTrimesterId)))
+                ->with('assessmentBlock:id,subject_id,grade_id')
+                ->get()
+                ->groupBy(fn ($a) => $a->assessmentBlock?->subject_id.':'.$a->assessmentBlock?->grade_id)
+                ->map(fn ($g) => $g->count());
 
             if ($currentTrimesterId) {
                 $examGrades = StudentExam::whereIn('student_id', $studentIds)
@@ -1488,7 +1507,8 @@ new #[Title('Libro de Incidencias')] class extends Component
                     $grades = ($activityGradesByPair->get($sid.':'.$schedule->subject_id) ?? collect())
                         ->pluck('grade')
                         ->filter();
-                    $promF = $grades->count() > 0 ? round($grades->avg(), 1) : null;
+                    $activityTotal = (int) ($activityTotalsBySubjectGrade->get($schedule->subject_id.':'.$schedule->grade_id) ?? 0);
+                    $promF = $activityTotal > 0 ? round((float) $grades->sum() / $activityTotal, 1) : null;
 
                     $hasLowSummative = false;
                     if ($currentTrimesterId) {
