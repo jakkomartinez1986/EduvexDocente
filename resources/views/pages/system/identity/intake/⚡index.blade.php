@@ -199,6 +199,40 @@ new #[Title('Compartir formulario de registro')] class extends Component {
         Flux::toast(variant: 'success', text: 'Enlace activado.');
     }
 
+    public function shareLink(int $id, StudentIntakeService $service): void
+    {
+        $link = StudentIntakeLink::query()->whereKey($id)->firstOrFail();
+        abort_unless($this->canManageContext($link->grade_id, $link->year_id), 403);
+
+        if (! $link->isUsable()) {
+            Flux::toast(variant: 'danger', text: 'Solo se puede compartir un enlace activo.');
+
+            return;
+        }
+
+        $result = $service->regenerateLink($link);
+        $route = $link->type === 'student' ? 'public.intake.student' : 'public.intake.representative';
+        $this->generatedUrl = route($route, ['token' => $result['token']]);
+        $this->js("navigator.clipboard?.writeText(".json_encode($this->generatedUrl).")");
+        Flux::toast(variant: 'success', text: 'Enlace generado para compartir (copiado si el navegador lo permite).');
+    }
+
+    public function deleteLink(int $id): void
+    {
+        $link = StudentIntakeLink::query()->whereKey($id)->firstOrFail();
+        abort_unless($this->canManageContext($link->grade_id, $link->year_id), 403);
+
+        if ($link->isUsable()) {
+            Flux::toast(variant: 'danger', text: 'Desactive el enlace antes de eliminarlo.');
+
+            return;
+        }
+
+        $link->submissions()->delete();
+        $link->delete();
+        Flux::toast(variant: 'success', text: 'Enlace eliminado.');
+    }
+
     public function approve(int $id, StudentIntakeService $service): void
     {
         $submission = StudentIntakeSubmission::query()->whereKey($id)->firstOrFail();
@@ -292,15 +326,21 @@ new #[Title('Compartir formulario de registro')] class extends Component {
             <flux:heading size="lg">Enlaces recientes</flux:heading>
             @forelse ($this->links as $link)
                 <div class="flex items-center justify-between gap-3 border-b border-zinc-100 dark:border-zinc-800 py-2">
-                    <div class="text-sm">
-                        <div class="font-medium">{{ $link->type }} · {{ $link->isUsable() ? 'Activo' : 'Inactivo' }}</div>
-                        <div class="text-zinc-500">Usos: {{ $link->uses_count }} {{ $link->max_uses ? '/ '.$link->max_uses : '' }} · Expira: {{ $link->expires_at?->format('d/m/Y H:i') ?? 'sin expiración' }}</div>
+                    <div class="text-sm min-w-0">
+                        <div class="font-medium">{{ $link->type === 'representative' ? 'Representante' : 'Estudiante' }} ? {{ $link->isUsable() ? 'Activo' : 'Inactivo' }}</div>
+                        <div class="text-zinc-500">Usos: {{ $link->uses_count }} {{ $link->max_uses ? '/ '.$link->max_uses : '' }} ? Expira: {{ $link->expires_at?->format('d/m/Y H:i') ?? 'sin expiraci?n' }}</div>
                     </div>
-                    @if ($link->isUsable())
-                        <flux:button size="sm" variant="danger" wire:click="revokeLink({{ $link->id }})">Desactivar</flux:button>
-                    @elseif ($link->canBeReactivated())
-                        <flux:button size="sm" variant="primary" wire:click="activateLink({{ $link->id }})">Activar</flux:button>
-                    @endif
+                    <div class="flex items-center gap-2 shrink-0">
+                        @if ($link->isUsable())
+                            <flux:button size="sm" variant="primary" wire:click="shareLink({{ $link->id }})">Compartir enlace</flux:button>
+                            <flux:button size="sm" variant="danger" wire:click="revokeLink({{ $link->id }})">Desactivar</flux:button>
+                        @else
+                            @if ($link->canBeReactivated())
+                                <flux:button size="sm" variant="primary" wire:click="activateLink({{ $link->id }})">Activar</flux:button>
+                            @endif
+                            <flux:button size="sm" variant="ghost" wire:click="deleteLink({{ $link->id }})" wire:confirm="?Eliminar este enlace desactivado?">Eliminar</flux:button>
+                        @endif
+                    </div>
                 </div>
             @empty
                 <flux:text>No hay enlaces.</flux:text>
