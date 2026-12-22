@@ -214,10 +214,13 @@ new #[Title('Libro de Incidencias')] class extends Component
         if ($currentYear) {
             $this->trimesters = $currentYear->academicPeriods()
                 ->where('status', 1)
+                ->orderBy('start_date')
                 ->orderBy('id')
                 ->get()
                 ->toArray();
         }
+
+        $this->filterTrimesterId = $this->getCurrentTrimesterId();
     }
 
     public function setCategory(string $category): void
@@ -1091,26 +1094,33 @@ new #[Title('Libro de Incidencias')] class extends Component
         $this->filterSubjectId = null;
         $this->selectedGradeId = $this->filterGradeId;
         $this->selectedSubjectId = null;
+        $this->searched = false;
+        $this->resetErrorBag();
     }
 
     public function updatedFilterSubjectId($value = null): void
     {
         $this->filterSubjectId = ($value !== null && $value !== '') ? (int) $value : null;
         $this->selectedSubjectId = $this->filterSubjectId;
+        $this->searched = false;
+        $this->resetErrorBag();
     }
 
     public function updatedFilterTrimesterId($value = null): void
     {
         $this->filterTrimesterId = ($value !== null && $value !== '') ? (int) $value : null;
+        $this->searched = false;
+        $this->resetErrorBag();
     }
 
     public function resetFilters(): void
     {
-        $this->filterTrimesterId = null;
+        $this->filterTrimesterId = $this->getCurrentTrimesterId();
         $this->filterGradeId = null;
         $this->filterSubjectId = null;
         $this->search = '';
         $this->searched = false;
+        $this->resetErrorBag();
     }
 
     public function buscar(): void
@@ -1824,7 +1834,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                     </div>
                     <div class="w-full sm:w-48">
                         <flux:label>{{ __('Trimestre') }}</flux:label>
-                        <flux:select wire:model.live="filterTrimesterId" placeholder="{{ __('Todos') }}">
+                        <flux:select wire:model.live="filterTrimesterId">
                             @foreach($trimesters as $tri)
                                 <flux:select.option value="{{ $tri['id'] }}">{{ $tri['trimester_name'] }}</flux:select.option>
                             @endforeach
@@ -1925,11 +1935,11 @@ new #[Title('Libro de Incidencias')] class extends Component
             <div>
                 <div class="flex items-center gap-3 mb-4 flex-wrap">
                     <div class="w-full sm:w-72">
-                        <flux:input wire:model="search" :placeholder="__('Buscar estudiante...')" icon="magnifying-glass" />
+                        <flux:input wire:model.live.debounce.400ms="search" :placeholder="__('Buscar estudiante...')" icon="magnifying-glass" />
                     </div>
                     <div class="w-full sm:w-48">
                         <flux:label>{{ __('Trimestre') }}</flux:label>
-                        <flux:select wire:model="filterTrimesterId" placeholder="{{ __('Todos') }}">
+                        <flux:select wire:model.live="filterTrimesterId">
                             @foreach($trimesters as $tri)
                                 <flux:select.option value="{{ $tri['id'] }}">{{ $tri['trimester_name'] }}</flux:select.option>
                             @endforeach
@@ -1937,7 +1947,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                     </div>
                     <div class="w-full sm:w-56">
                         <flux:label>{{ __('Grado') }}</flux:label>
-                        <flux:select wire:model.live="filterGradeId" wire:key="filter-grade-select" placeholder="{{ __('Todos') }}">
+                        <flux:select wire:model.live="filterGradeId" wire:key="filter-grade-select" placeholder="{{ __('Seleccione un grado') }}">
                             @foreach($this->filterGrades as $grade)
                                 <flux:select.option value="{{ $grade['id'] }}">{{ $grade['name'] }}</flux:select.option>
                             @endforeach
@@ -1945,7 +1955,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                     </div>
                     <div class="w-full sm:w-56">
                         <flux:label>{{ __('Asignatura') }}</flux:label>
-                        <flux:select wire:model.live="filterSubjectId" wire:key="filter-subject-select-{{ $filterGradeId ?? 'all' }}" placeholder="{{ __('Todas') }}">
+                        <flux:select wire:model.live="filterSubjectId" wire:key="filter-subject-select-{{ $filterGradeId ?? 'all' }}" placeholder="{{ __('Todas las asignaturas') }}">
                             @foreach($this->filterSubjects as $subject)
                                 <flux:select.option value="{{ $subject['id'] }}">{{ $subject['subject_name'] }}</flux:select.option>
                             @endforeach
