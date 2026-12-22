@@ -77,6 +77,21 @@ class StudentIntakeService
     }
 
     /**
+     * @return array{link: StudentIntakeLink, token: string}
+     */
+    public function regenerateLink(StudentIntakeLink $link): array
+    {
+        $plainToken = Str::random(48);
+
+        $link->forceFill([
+            'token_hash' => hash('sha256', $plainToken),
+            'is_revoked' => false,
+        ])->save();
+
+        return ['link' => $link->fresh(), 'token' => $plainToken];
+    }
+
+    /**
      * @param  array<string, mixed>  $input
      */
     public function submitStudent(StudentIntakeLink $link, array $input, ?string $ip = null): StudentIntakeSubmission
