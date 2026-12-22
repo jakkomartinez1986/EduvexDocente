@@ -313,6 +313,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                 ->where('status', 'not_submitted')
                 ->where('due_date', '<=', now()->toDateString())
                 ->when($subjectId, fn ($q) => $q->where('subject_id', $subjectId))
+                ->when($currentTrimesterId, fn ($q) => $q->where('trimester_id', $currentTrimesterId))
                 ->orderBy('due_date', 'desc')
                 ->get();
 
@@ -334,10 +335,18 @@ new #[Title('Libro de Incidencias')] class extends Component
 
             $activityGrades = ActivityGrade::where('student_id', $studentId)
                 ->whereHas('activity.assessmentBlock', fn ($q) => $q->where('subject_id', $subjectId)->where('year_id', $this->yearId)
-                )
+                    ->when($gradeId, fn ($qq) => $qq->where('grade_id', $gradeId))
+                    ->when($currentTrimesterId, fn ($qq) => $qq->where('trimester_id', $currentTrimesterId)))
                 ->get();
             $grades = $activityGrades->pluck('grade')->filter();
-            $promF = $grades->count() > 0 ? round($grades->avg(), 1) : null;
+            $activityTotal = \App\Models\Academic\GradeBook\Summaries\Subjects\Activity::query()
+                ->whereHas('assessmentBlock', fn ($q) => $q
+                    ->where('subject_id', $subjectId)
+                    ->where('year_id', $this->yearId)
+                    ->when($gradeId, fn ($qq) => $qq->where('grade_id', $gradeId))
+                    ->when($currentTrimesterId, fn ($qq) => $qq->where('trimester_id', $currentTrimesterId)))
+                ->count();
+            $promF = $activityTotal > 0 ? round((float) $grades->sum() / $activityTotal, 1) : null;
 
             $hasLowSummative = false;
             $examGrade = null;
@@ -1374,6 +1383,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                 ->where('year_id', $this->yearId)
                 ->where('status', 'not_submitted')
                 ->where('due_date', '<=', now()->toDateString())
+                ->when($currentTrimesterId, fn ($q) => $q->where('trimester_id', $currentTrimesterId))
                 ->selectRaw('student_id, subject_id, count(*) as total')
                 ->groupBy('student_id', 'subject_id')
                 ->get()
