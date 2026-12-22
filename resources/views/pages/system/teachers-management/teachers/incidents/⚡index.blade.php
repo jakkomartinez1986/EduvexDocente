@@ -313,6 +313,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                 ->where('status', 'not_submitted')
                 ->where('due_date', '<=', now()->toDateString())
                 ->when($subjectId, fn ($q) => $q->where('subject_id', $subjectId))
+                ->when($currentTrimesterId, fn ($q) => $q->where('trimester_id', $currentTrimesterId))
                 ->orderBy('due_date', 'desc')
                 ->get();
 
@@ -1385,6 +1386,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                 ->where('year_id', $this->yearId)
                 ->where('status', 'not_submitted')
                 ->where('due_date', '<=', now()->toDateString())
+                ->when($currentTrimesterId, fn ($q) => $q->where('trimester_id', $currentTrimesterId))
                 ->selectRaw('student_id, subject_id, count(*) as total')
                 ->groupBy('student_id', 'subject_id')
                 ->get()
