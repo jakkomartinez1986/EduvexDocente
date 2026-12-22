@@ -35,6 +35,7 @@ class StudentIntakeService
             'year_id' => $yearId,
             'type' => $type,
             'token_hash' => hash('sha256', $plainToken),
+            'token_encrypted' => $plainToken,
             'expires_at' => $expiresAt,
             'max_uses' => $maxUses,
             'uses_count' => 0,
@@ -85,6 +86,7 @@ class StudentIntakeService
 
         $link->forceFill([
             'token_hash' => hash('sha256', $plainToken),
+            'token_encrypted' => $plainToken,
             'is_revoked' => false,
         ])->save();
 

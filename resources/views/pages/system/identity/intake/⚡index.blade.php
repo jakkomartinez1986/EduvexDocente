@@ -178,6 +178,7 @@ new #[Title('Compartir formulario de registro')] class extends Component {
         $result = $service->createLink($this->gradeId, $this->yearId, $this->linkType, auth()->id(), $expires, $this->maxUses ?: null);
         $route = $this->linkType === 'student' ? 'public.intake.student' : 'public.intake.representative';
         $this->generatedUrl = route($route, ['token' => $result['token']]);
+        session(['intake_link_url_'.$result['link']->id => $this->generatedUrl]);
         Flux::toast(variant: 'success', text: 'Enlace generado.');
     }
 
@@ -199,7 +200,7 @@ new #[Title('Compartir formulario de registro')] class extends Component {
         Flux::toast(variant: 'success', text: 'Enlace activado.');
     }
 
-    public function shareLink(int $id, StudentIntakeService $service): void
+    public function shareLink(int $id): void
     {
         $link = StudentIntakeLink::query()->whereKey($id)->firstOrFail();
         abort_unless($this->canManageContext($link->grade_id, $link->year_id), 403);
@@ -210,11 +211,20 @@ new #[Title('Compartir formulario de registro')] class extends Component {
             return;
         }
 
-        $result = $service->regenerateLink($link);
-        $route = $link->type === 'student' ? 'public.intake.student' : 'public.intake.representative';
-        $this->generatedUrl = route($route, ['token' => $result['token']]);
+        $token = $link->token_encrypted;
+        $url = is_string($token) && $token !== ''
+            ? route($link->type === 'student' ? 'public.intake.student' : 'public.intake.representative', ['token' => $token])
+            : session('intake_link_url_'.$link->id);
+
+        if (! is_string($url) || $url === '') {
+            Flux::toast(variant: 'warning', text: 'Este enlace fue creado antes de guardar la URL para re-compartir. Genera un enlace nuevo una vez y luego podr?s volver a compartirlo.');
+
+            return;
+        }
+
+        $this->generatedUrl = $url;
         $this->js("navigator.clipboard?.writeText(".json_encode($this->generatedUrl).")");
-        Flux::toast(variant: 'success', text: 'Enlace generado para compartir (copiado si el navegador lo permite).');
+        Flux::toast(variant: 'success', text: 'Enlace listo para compartir (copiado si el navegador lo permite).');
     }
 
     public function deleteLink(int $id): void
