@@ -16,6 +16,8 @@ new #[Title('Estudiantes')] class extends Component
 
     public string $search = '';
 
+    public string $representativeFilter = 'all';
+
     public int $perPage = 15;
 
     public bool $isTutor = false;
@@ -36,6 +38,11 @@ new #[Title('Estudiantes')] class extends Component
     }
 
     public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedRepresentativeFilter(): void
     {
         $this->resetPage();
     }
@@ -212,6 +219,12 @@ new #[Title('Estudiantes')] class extends Component
         |--------------------------------------------------------------------------
         */
 
+        if ($this->representativeFilter === 'without') {
+            $query->whereDoesntHave('representatives');
+        } elseif ($this->representativeFilter === 'with') {
+            $query->whereHas('representatives');
+        }
+
         if ($search !== '') {
             $pattern = "%{$search}%";
 
@@ -312,6 +325,16 @@ new #[Title('Estudiantes')] class extends Component
         <div class="w-full sm:w-96">
             <flux:input wire:model.live.debounce="search" :placeholder="__('Buscar por codigo, nombre, apellido o DNI...')" icon="magnifying-glass" />
         </div>
+        <div class="w-full sm:w-72">
+            <flux:select wire:model.live="representativeFilter">
+                <flux:select.option value="all">{{ __('Todos (representante)') }}</flux:select.option>
+                <flux:select.option value="without">{{ __('Sin representante registrado') }}</flux:select.option>
+                <flux:select.option value="with">{{ __('Con representante') }}</flux:select.option>
+            </flux:select>
+        </div>
+        @if($representativeFilter === 'without')
+            <flux:badge color="amber">{{ __('Solo sin representante') }}</flux:badge>
+        @endif
     </div>
 
     <div>
