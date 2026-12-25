@@ -7,7 +7,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Layout('layouts.auth')] #[Title('Ficha de estudiante')] class extends Component {
+new #[Layout('layouts.auth', ['wide' => true])] #[Title('Ficha de estudiante')] class extends Component {
     public string $token = '';
     public ?StudentIntakeLink $link = null;
     public bool $available = false;
@@ -72,7 +72,7 @@ new #[Layout('layouts.auth')] #[Title('Ficha de estudiante')] class extends Comp
     }
 }; ?>
 
-<div class="w-full max-w-2xl">
+<div class="w-full max-w-6xl">
     <div class="mb-6 text-center">
         <flux:heading size="xl">Ficha del estudiante</flux:heading>
         <flux:text class="mt-2">Complete sus datos. La información será revisada antes de registrarse.</flux:text>
