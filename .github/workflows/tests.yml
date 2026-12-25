@@ -31,8 +31,16 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress || (sleep 20 && composer install --no-interaction --prefer-dist --no-progress) || (sleep 40 && composer install --no-interaction --prefer-dist --no-progress)
+
       - name: Setup Application
-        run: composer setup
+        run: |
+          php -r "file_exists('.env') || copy('.env.example', '.env');"
+          php artisan key:generate
+          php artisan migrate --force
+          npm install
+          npm run build
 
       - name: Run CI Checks
         run: composer ci:check
