@@ -1374,13 +1374,18 @@ new #[Title('Libro de Incidencias')] class extends Component
                 ->where('year_id', $this->yearId)
                 ->where('status', 'not_submitted')
                 ->where('due_date', '<=', now()->toDateString())
+                ->when($currentTrimesterId, fn ($q) => $q->where('trimester_id', $currentTrimesterId))
+                ->when($currentPeriod, fn ($q) => $q->whereBetween('due_date', [$currentPeriod->start_date, $currentPeriod->end_date]))
                 ->selectRaw('student_id, subject_id, count(*) as total')
                 ->groupBy('student_id', 'subject_id')
                 ->get()
                 ->keyBy(fn ($row) => $row->student_id.':'.$row->subject_id);
 
             $activityGradesByPair = ActivityGrade::whereIn('student_id', $studentIds)
-                ->whereHas('activity.assessmentBlock', fn ($q) => $q->whereIn('subject_id', $subjectIds)->where('year_id', $this->yearId)
+                ->whereHas('activity.assessmentBlock', fn ($q) => $q
+                    ->whereIn('subject_id', $subjectIds)
+                    ->where('year_id', $this->yearId)
+                    ->when($currentTrimesterId, fn ($qq) => $qq->where('trimester_id', $currentTrimesterId))
                 )
                 ->with('activity.assessmentBlock')
                 ->get()
