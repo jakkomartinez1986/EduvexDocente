@@ -852,7 +852,7 @@ class GradebookPdfService
         ];
 
         return [
-            'binary' => $this->renderPdf('pdf.tutor-student-report-trimester', $viewData, 'a4', 'portrait'),
+            'binary' => $this->renderPdf('pdf.tutor-student-report-trimester', $viewData, 'a4', 'landscape'),
             'filename' => $filename,
         ];
     }
