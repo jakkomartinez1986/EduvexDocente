@@ -34,16 +34,16 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Render de los reportes PDF del gradebook (resÃºmenes por asignatura y reportes
- * del tutor). Centraliza el cÃ³mputo que antes vivÃ­a en GradebookPdfController
- * para que el job asÃ­ncrono GeneratePdfReport lo re-ejecute sin depender de
+ * Render de los reportes PDF del gradebook (resÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºmenes por asignatura y reportes
+ * del tutor). Centraliza el cÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³mputo que antes vivÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a en GradebookPdfController
+ * para que el job asÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­ncrono GeneratePdfReport lo re-ejecute sin depender de
  * auth(): el contexto serializable (ids + teacher_id/teacher_name) lleva todo
- * lo necesario y el worker resuelve el aÃ±o lectivo activo por su cuenta.
+ * lo necesario y el worker resuelve el aÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â±o lectivo activo por su cuenta.
  *
- * Cada mÃ©todo devuelve ['binary' => string, 'filename' => string] y filename()
- * expone el nombre determinÃ­stico del archivo para el chequeo previo al
+ * Cada mÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©todo devuelve ['binary' => string, 'filename' => string] y filename()
+ * expone el nombre determinÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­stico del archivo para el chequeo previo al
  * dispatch. assertDispatchable() reproduce los abort(404) que el controlador
- * emitÃ­a en la peticiÃ³n.
+ * emitÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a en la peticiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n.
  */
 class GradebookPdfService
 {
@@ -71,10 +71,12 @@ class GradebookPdfService
 
     public const STUDENT_ANNUAL = 'gradebook_student_annual';
 
+    public const TUTOR_ALL_ANNUAL = 'gradebook_tutor_all_annual';
+
     /** @var list<string> */
     private const TUTOR_TYPES = [
         self::TUTOR_STUDENT, self::TUTOR_STUDENT_TRI, self::TUTOR_FORMATIVE_TRI,
-        self::TUTOR_ALL_TRI, self::TUTOR_FORMATIVE_PARTIAL_ALL, self::STUDENT_TRI, self::STUDENT_ANNUAL,
+        self::TUTOR_ALL_TRI, self::TUTOR_FORMATIVE_PARTIAL_ALL, self::TUTOR_ALL_ANNUAL, self::STUDENT_TRI, self::STUDENT_ANNUAL,
     ];
 
     public function __construct(
@@ -86,8 +88,8 @@ class GradebookPdfService
     ) {}
 
     /**
-     * Reproduce los abort(404) que el controlador emitÃ­a en la peticiÃ³n para no
-     * encolar trabajo imposible (sin asignaciÃ³n, estudiante o trimestre).
+     * Reproduce los abort(404) que el controlador emitÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a en la peticiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n para no
+     * encolar trabajo imposible (sin asignaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n, estudiante o trimestre).
      *
      * @param  array<string, mixed>  $ctx
      */
@@ -102,7 +104,7 @@ class GradebookPdfService
                 ->whereHas('subject', fn ($q) => $q->where('subject_name', 'like', '%Acompa%amiento integral en el aula%'))
                 ->first();
 
-            abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
+            abort_if(! $tutorSchedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ asignaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de tutorÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a.'));
 
             if (isset($ctx['student_id'])) {
                 $student = Student::where('id', $ctx['student_id'])
@@ -137,11 +139,11 @@ class GradebookPdfService
             ->where('year_id', $yearId)
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontrÃ³ el horario.'));
+        abort_if(! $schedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ el horario.'));
 
         if (isset($ctx['trimester_id'])) {
             $period = AcademicPeriod::find($ctx['trimester_id']);
-            abort_if(! $period || $period->is_supletorio, 404, __('No se encontrÃ³ el trimestre.'));
+            abort_if(! $period || $period->is_supletorio, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ el trimestre.'));
         }
 
         if ($type === self::SUMMATIVE) {
@@ -156,43 +158,47 @@ class GradebookPdfService
     }
 
     /**
-     * Buckets de PdfReportCache que determinan la versiÃ³n del archivo de un
-     * tipo de reporte. Ãšnica autoridad sobre quÃ© buckets participan en
-     * filename() y versionSignature() para que ambos deriven la misma versiÃ³n.
+     * Buckets de PdfReportCache que determinan la versiÃƒâ€¡Ã…Â¸ÃƒÂ¯Ã‚Â¿Ã‚Â½ÃƒÂ¯Ã‚Â¿Ã‚Â½n del archivo de un
+     * tipo de reporte. Ãƒâ€¡Ã…Â¸ÃƒÂ¯Ã‚Â¿Ã‚Â½ÃƒÂ¯Ã‚Â¿Ã‚Â½nica autoridad sobre quÃƒâ€¡Ã…Â¸ÃƒÂ¯Ã‚Â¿Ã‚Â½ÃƒÂ¯Ã‚Â¿Ã‚Â½ buckets participan en
+     * filename() y versionSignature() para que ambos deriven la misma versiÃƒâ€¡Ã…Â¸ÃƒÂ¯Ã‚Â¿Ã‚Â½ÃƒÂ¯Ã‚Â¿Ã‚Â½n.
      *
      * @param  array<string, mixed>  $ctx
      * @return list<string>
      */
     private function bucketsFor(string $type, array $ctx): array
     {
+        $templateBucket = ['template:2026-12-19b'];
         if (in_array($type, self::TUTOR_TYPES, true)) {
-            if (in_array($type, [self::TUTOR_ALL_TRI, self::TUTOR_FORMATIVE_PARTIAL_ALL], true)) {
+            if (in_array($type, [self::TUTOR_ALL_TRI, self::TUTOR_FORMATIVE_PARTIAL_ALL, self::TUTOR_ALL_ANNUAL], true)) {
                 $r = $this->tutorResolved($ctx);
 
-                return ClassSchedule::where('grade_id', $r['tutorSchedule']->grade_id)
-                    ->where('year_id', $r['year_id'])
-                    ->distinct()
-                    ->pluck('subject_id')
-                    ->map(fn (int $subjectId): string => "subject-grade:{$subjectId}:{$r['tutorSchedule']->grade_id}")
-                    ->all();
+                return array_values(array_merge(
+                    $templateBucket,
+                    ClassSchedule::where('grade_id', $r['tutorSchedule']->grade_id)
+                        ->where('year_id', $r['year_id'])
+                        ->distinct()
+                        ->pluck('subject_id')
+                        ->map(fn (int $subjectId): string => "subject-grade:{$subjectId}:{$r['tutorSchedule']->grade_id}")
+                        ->all(),
+                ));
             }
 
             if (! isset($ctx['student_id'])) {
-                return [];
+                return $templateBucket;
             }
 
-            return ["student:{$ctx['student_id']}"];
+            return array_merge($templateBucket, ["student:{$ctx['student_id']}"]);
         }
 
         if (! isset($ctx['subject_id'], $ctx['grade_id'])) {
-            return [];
+            return $templateBucket;
         }
 
-        return ["subject-grade:{$ctx['subject_id']}:{$ctx['grade_id']}"];
+        return array_merge($templateBucket, ["subject-grade:{$ctx['subject_id']}:{$ctx['grade_id']}"]);
     }
 
     /**
-     * Nombre determinÃ­stico del archivo; usa las mismas bÃºsquedas baratas que
+     * Nombre determinÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­stico del archivo; usa las mismas bÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºsquedas baratas que
      * los renderers para que el chequeo previo coincida con el resultado.
      *
      * @param  array<string, mixed>  $ctx
@@ -211,6 +217,7 @@ class GradebookPdfService
                 self::TUTOR_FORMATIVE_TRI => 'Formativas_'.$safe($studentName).'_'.$safe($r['period']->trimester_name).'.pdf',
                 self::TUTOR_ALL_TRI => 'Notas_Todos_'.$safe($r['gradeName']).'_'.$safe($r['period']->trimester_name).'.pdf',
                 self::TUTOR_FORMATIVE_PARTIAL_ALL => 'Formativas_Todos_'.$safe($r['gradeName']).'_Periodo'.(int) ($ctx['trimester_id'] ?? 0).'_Parcial'.(int) ($ctx['partial_number'] ?? 0).'.pdf',
+                self::TUTOR_ALL_ANNUAL => 'Reporte_Anual_Todos_'.$safe($r['gradeName']).'.pdf',
                 self::STUDENT_TRI => 'Reporte_Trimestre_'.$safe($studentName).'_'.$safe($r['period']->trimester_name).'.pdf',
                 self::STUDENT_ANNUAL => 'Reporte_Anual_'.$studentName.'.pdf',
             };
@@ -233,10 +240,10 @@ class GradebookPdfService
     }
 
     /**
-     * Hash corto de la versiÃ³n de los buckets que afectan al reporte. Comparte
+     * Hash corto de la versiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de los buckets que afectan al reporte. Comparte
      * bucketsFor() con filename() para que uniqueId() del job cambie
-     * exactamente cuando el archivo cambiarÃ­a de nombre (capa 3 del cache
-     * strategy) sin replicar la lÃ³gica de buckets.
+     * exactamente cuando el archivo cambiarÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a de nombre (capa 3 del cache
+     * strategy) sin replicar la lÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³gica de buckets.
      *
      * @param  array<string, mixed>  $ctx
      */
@@ -246,8 +253,8 @@ class GradebookPdfService
     }
 
     /**
-     * Suffix determinÃ­stico de versiÃ³n para el nombre de archivo: cambia cuando
-     * se incrementa la versiÃ³n de cualquier bucket que invalida el reporte,
+     * Suffix determinÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­stico de versiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n para el nombre de archivo: cambia cuando
+     * se incrementa la versiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de cualquier bucket que invalida el reporte,
      * forzando que el Object Storage aloje un archivo nuevo en vez de re-servir
      * el PDF obsoleto. Debe usarse coherentemente en filename() y en el render
      * para que el chequeo previo al dispatch coincida con el archivo real.
@@ -262,7 +269,7 @@ class GradebookPdfService
     }
 
     /**
-     * Hash determinÃ­stico de las versiones actuales de un conjunto de buckets.
+     * Hash determinÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­stico de las versiones actuales de un conjunto de buckets.
      *
      * @param  list<string>  $buckets
      */
@@ -283,7 +290,7 @@ class GradebookPdfService
     }
 
     /**
-     * Contexto y bloques de evaluaciÃ³n compartidos por el PDF y el Excel de
+     * Contexto y bloques de evaluaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n compartidos por el PDF y el Excel de
      * notas formativas, para que ambos reportes presenten la misma matriz.
      *
      * @param  array<string, mixed>  $ctx
@@ -327,7 +334,7 @@ class GradebookPdfService
      * @return array{binary: string, filename: string}
      */
     /**
-     * Contexto, bloques, exámenes y proyectos compartidos por el PDF y el
+     * Contexto, bloques, exÃƒÆ’Ã‚Â¡menes y proyectos compartidos por el PDF y el
      * Excel de notas sumativas, para que ambos reportes coincidan.
      *
      * @param  array<string, mixed>  $ctx
@@ -470,7 +477,7 @@ class GradebookPdfService
             ->with('grade.nivel.shift', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontrÃ³ el horario.'));
+        abort_if(! $schedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ el horario.'));
 
         $students = Student::whereHas('enrollments', fn ($q) => $q->active()->where('grade_id', $ctx['grade_id'])->where('year_id', $yearId))
             ->with('user')
@@ -561,7 +568,7 @@ class GradebookPdfService
             ->with('grade.nivel.shift', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontrÃ³ el horario.'));
+        abort_if(! $schedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ el horario.'));
 
         $students = Student::whereHas('enrollments', fn ($q) => $q->active()->where('grade_id', $ctx['grade_id'])->where('year_id', $yearId))
             ->with('user')
@@ -655,7 +662,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ asignaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de tutorÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -752,7 +759,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ asignaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de tutorÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -823,17 +830,24 @@ class GradebookPdfService
 
         $filename = $this->filename(self::TUTOR_STUDENT_TRI, $ctx);
 
+        $formativePct = (float) ($gradingScheme->formative_percentage ?? 70);
+        $examPct = (float) ($gradingScheme->exam_percentage ?? 20);
+        $projectPct = (float) ($gradingScheme->project_percentage ?? 10);
         $viewData = [
             'school' => $school,
             'student' => $student,
             'subjectsData' => $subjectsData,
+            'qualSubjectsData' => [],
             'trimesterName' => $period->trimester_name,
             'gradeName' => $gradeName,
             'shiftName' => $gradeData->nivel?->shift?->shift_name ?? '',
+            'levelName' => $gradeData->nivel->nivel_name ?? '',
             'yearName' => $year->year_name ?? '',
             'teacherName' => $ctx['teacher_name'] ?? '',
             'inspectorName' => $inspector?->fullname ?? '',
             'gradingScheme' => $gradingScheme,
+            'formativePct' => $formativePct,
+            'sumativePct' => round($examPct + $projectPct),
             'generatedAt' => now()->format('d/m/Y H:i'),
         ];
 
@@ -854,7 +868,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ asignaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de tutorÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -1009,7 +1023,7 @@ class GradebookPdfService
         $filename = $this->filename(self::TUTOR_FORMATIVE_TRI, $ctx);
 
         return [
-            'binary' => $this->renderPdf('pdf.tutor-student-formative-trimester', $viewData, 'a4', 'landscape'),
+            'binary' => $this->renderPdf('pdf.tutor-student-formative-trimester', $viewData, 'a4', 'portrait'),
             'filename' => $filename,
         ];
     }
@@ -1025,7 +1039,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ asignaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de tutorÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
         $selectedPeriod = AcademicPeriod::find($ctx['trimester_id']);
@@ -1270,7 +1284,7 @@ class GradebookPdfService
         $yearId = $this->years->getActiveYearId();
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃƒÆ’Ã‚Â³ asignaciÃƒÆ’Ã‚Â³n de tutorÃƒÆ’Ã‚Â­a.'));
 
         $gradeId = (int) $tutorSchedule->grade_id;
         $period = AcademicPeriod::query()->whereKey($ctx['trimester_id'])->firstOrFail();
@@ -1294,6 +1308,7 @@ class GradebookPdfService
             ->with('user')
             ->orderByRaw("COALESCE(NULLIF((SELECT u.lastname FROM users u WHERE u.id = students.user_id), ''), 'zzz')")
             ->get();
+        $studentIdList = $studentIds->map(fn (int|string $id): int => (int) $id)->all();
 
         $subjectIds = ClassSchedule::where('grade_id', $gradeId)
             ->where('year_id', $yearId)
@@ -1302,13 +1317,27 @@ class GradebookPdfService
             ->pluck('subject_id');
 
         $subjectsById = Subject::whereIn('id', $subjectIds)->get()->keyBy('id');
-        $numericSubjects = $subjectIds
-            ->map(fn (int|string $subjectId): ?Subject => $subjectsById->get($subjectId))
-            ->filter(fn (?Subject $subject): bool => $subject !== null && ! $this->qualitativeTypeForSubjectName($subject->subject_name))
-            ->values();
+        $numericSubjects = [];
+        $qualitativeSubjects = [];
+        foreach ($subjectIds as $subjectId) {
+            $subject = $subjectsById->get($subjectId);
+            if (! $subject) {
+                continue;
+            }
 
-        $numericSubjectIds = $numericSubjects->pluck('id')->map(fn (int|string $id): int => (int) $id)->all();
-        $studentIdList = $studentIds->map(fn (int|string $id): int => (int) $id)->all();
+            $qualitativeType = $this->qualitativeTypeForSubjectName($subject->subject_name);
+            if ($qualitativeType) {
+                $qualitativeSubjects[] = [
+                    'id' => (int) $subject->id,
+                    'name' => $subject->subject_name,
+                    'type' => $qualitativeType,
+                ];
+            } else {
+                $numericSubjects[] = $subject;
+            }
+        }
+
+        $numericSubjectIds = array_map(fn (Subject $subject): int => (int) $subject->id, $numericSubjects);
         $loaded = $numericSubjectIds !== []
             ? $this->reportComputer->loadClassData($yearId, $gradeId, $numericSubjectIds, [(int) $period->id], $studentIdList)
             : null;
@@ -1318,11 +1347,82 @@ class GradebookPdfService
             $blocks = ($loaded?->blocks->get($subject->id.'|'.$period->id) ?? collect())
                 ->where('numero_parcial', $partialNumber)
                 ->values();
+            $averages = $this->reportComputer->formativeByStudent($blocks, $studentIdList);
+            $equivalents = [];
+            foreach ($averages as $studentId => $average) {
+                $equivalents[$studentId] = $average !== null
+                    ? $this->gradebook2026Policy->quantitativeEquivalent((float) $average)
+                    : null;
+            }
+
             $subjectsData[] = [
                 'name' => $subject->subject_name,
-                'blocks' => $blocks,
-                'averages' => $this->reportComputer->formativeByStudent($blocks, $studentIdList),
+                'averages' => $averages,
+                'equivalents' => $equivalents,
             ];
+        }
+
+        $qualitativeByStudent = [];
+        $behaviorByStudent = [];
+        $qualitativeService = app(QualitativeGradeService::class);
+        foreach ($qualitativeSubjects as $qualitativeSubject) {
+            $indicators = array_values(array_map(
+                fn (array $indicator): array => ['id' => (int) $indicator['id'], 'name' => (string) ($indicator['name'] ?? '')],
+                $qualitativeService->loadIndicators($qualitativeSubject['type'], $gradeId),
+            ));
+            $grades = $studentIdList !== [] && $indicators !== []
+                ? $qualitativeService->loadGrades(
+                    $qualitativeSubject['type'],
+                    $yearId,
+                    $qualitativeSubject['id'],
+                    $gradeId,
+                    (int) $period->id,
+                    $studentIdList,
+                    $indicators,
+                )
+                : [];
+
+            foreach ($studentIdList as $studentId) {
+                $values = array_map(
+                    fn (array $indicator): mixed => $grades[$studentId.'_'.$indicator['id']] ?? null,
+                    $indicators,
+                );
+                $averageLetter = $qualitativeService->calculateAverageFromValues($qualitativeSubject['type'], $values);
+                $qualitativeByStudent[$studentId][] = [
+                    'name' => $qualitativeSubject['name'],
+                    'averageLetter' => $averageLetter,
+                    'averageNumeric' => $qualitativeSubject['type'] === 'reading_promotion'
+                        ? $qualitativeService->readingAverage($values)
+                        : null,
+                ];
+
+                if ($qualitativeSubject['type'] === 'classroom_support') {
+                    $behaviorByStudent[$studentId][] = [
+                        'name' => $qualitativeSubject['name'],
+                        'averageLetter' => $averageLetter,
+                        'indicators' => array_map(
+                            fn (array $indicator, int $index): array => [
+                                'name' => $indicator['name'],
+                                'value' => $values[$index] ?? null,
+                                'label' => $values[$index] !== null
+                                    ? QualitativeGradeService::QUALITATIVE_LABELS[$values[$index]] ?? $values[$index]
+                                    : null,
+                            ],
+                            $indicators,
+                            array_keys($indicators),
+                        ),
+                    ];
+                }
+            }
+        }
+
+        $recommendationsByStudent = [];
+        foreach ($subjectsData as $subjectData) {
+            foreach ($subjectData['averages'] as $studentId => $average) {
+                if ($average !== null && $average < 7.0) {
+                    $recommendationsByStudent[$studentId][] = $subjectData['name'];
+                }
+            }
         }
 
         $school = $this->schoolConfig->getActiveSchool();
@@ -1335,8 +1435,12 @@ class GradebookPdfService
             'school' => $school,
             'students' => $students,
             'subjectsData' => $subjectsData,
+            'qualitativeByStudent' => $qualitativeByStudent,
+            'behaviorByStudent' => $behaviorByStudent,
+            'recommendationsByStudent' => $recommendationsByStudent,
             'partialNumber' => $partialNumber,
             'trimesterName' => $period->trimester_name,
+            'levelName' => $gradeData->nivel->nivel_name ?? '',
             'gradeName' => $gradeName,
             'shiftName' => data_get($gradeData, 'nivel.shift.shift_name', ''),
             'yearName' => $year->year_name ?? '',
@@ -1345,7 +1449,7 @@ class GradebookPdfService
         ];
 
         return [
-            'binary' => $this->renderPdf('pdf.tutor-all-students-formative-partial', $viewData, 'a4', 'landscape'),
+            'binary' => $this->renderPdf('pdf.tutor-all-students-formative-partial', $viewData, 'a4', 'portrait'),
             'filename' => $filename,
         ];
     }
@@ -1361,7 +1465,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ asignaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de tutorÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -1468,6 +1572,7 @@ class GradebookPdfService
             'gradeId' => $gradeId,
             'yearId' => $yearId,
             'shiftName' => $gradeData->nivel?->shift?->shift_name ?? '',
+            'levelName' => $gradeData->nivel->nivel_name ?? '',
             'yearName' => $year->year_name ?? '',
             'teacherName' => $ctx['teacher_name'] ?? '',
             'gradingScheme' => $gradingScheme,
@@ -1488,12 +1593,70 @@ class GradebookPdfService
      */
     public function studentAnnual(array $ctx): array
     {
+        $payload = $this->studentAnnualViewData($ctx);
+
+        return [
+            'binary' => $this->renderPdf('pdf.student-annual-report', $payload['viewData'], 'a4', 'portrait'),
+            'filename' => $payload['filename'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $ctx
+     * @return array{binary: string, filename: string}
+     */
+    public function tutorAllAnnual(array $ctx): array
+    {
+        $teacherId = $ctx['teacher_id'];
+        $yearId = $this->years->getActiveYearId();
+        $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
+        abort_if(! $tutorSchedule, 404, __('No se encontró asignación de tutoría.'));
+
+        $studentIds = StudentEnrollment::active()
+            ->where('year_id', $yearId)
+            ->where('grade_id', $tutorSchedule->grade_id)
+            ->pluck('student_id');
+
+        $students = Student::whereIn('id', $studentIds)
+            ->with('user')
+            ->orderByRaw("COALESCE(NULLIF((SELECT u2.lastname FROM users u2 WHERE u2.id = students.user_id), ''), 'zzz')")
+            ->get();
+
+        $studentsReports = [];
+        foreach ($students as $student) {
+            $payload = $this->studentAnnualViewData($ctx + ['student_id' => $student->id]);
+            $studentsReports[] = $payload['viewData'];
+        }
+
+        $gradeData = $tutorSchedule->grade;
+        $gradeName = trim(($gradeData->grade_name ?? '').' '.($gradeData->section ?? ''));
+        $filename = $this->filename(self::TUTOR_ALL_ANNUAL, $ctx);
+
+        return [
+            'binary' => $this->renderPdf('pdf.tutor-all-students-annual', [
+                'school' => $this->schoolConfig->getActiveSchool(),
+                'studentsReports' => $studentsReports,
+                'gradeName' => $gradeName,
+                'yearName' => ScolarYear::find($yearId)->year_name ?? '',
+                'teacherName' => $ctx['teacher_name'] ?? '',
+                'generatedAt' => now()->format('d/m/Y H:i'),
+            ], 'a4', 'portrait'),
+            'filename' => $filename,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $ctx
+     * @return array{viewData: array<string, mixed>, filename: string}
+     */
+    private function studentAnnualViewData(array $ctx): array
+    {
         $teacherId = $ctx['teacher_id'];
         $yearId = $this->years->getActiveYearId();
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ asignaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de tutorÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a.'));
 
         $gradeId = $tutorSchedule->grade_id;
 
@@ -1611,35 +1774,109 @@ class GradebookPdfService
 
                 $exam = $loaded?->exams->get($cell)?->get($studentId);
                 $project = $loaded?->projects->get($cell)?->get($studentId);
-
-                $fw = $formativeAvg !== null ? $formativeAvg * (($gradingScheme->formative_percentage ?? 70) / 100) : 0;
-                $ew = $exam?->grade !== null ? $exam->grade * (($gradingScheme->exam_percentage ?? 20) / 100) : 0;
-                $pw = $project?->grade !== null ? $project->grade * (($gradingScheme->project_percentage ?? 10) / 100) : 0;
-                $total = ($fw + $ew + $pw) > 0 ? round($fw + $ew + $pw, 2) : null;
+                $examGrade = $exam?->grade !== null ? (float) $exam->grade : null;
+                $projectGrade = $project?->grade !== null ? (float) $project->grade : null;
 
                 $periodGrades[] = [
                     'formative' => $formativeAvg,
-                    'exam' => $exam?->grade,
-                    'project' => $project?->grade,
-                    'total' => $total,
+                    'exam' => $examGrade,
+                    'project' => $projectGrade,
+                    'total' => $this->gradebook2026Policy->trimesterAverage(
+                        $formativeAvg,
+                        $examGrade,
+                        $projectGrade,
+                        $gradingScheme,
+                    ),
                 ];
             }
 
             $supTotal = $allSupExams->get($subjectId)?->grade;
 
             $annualTotal = null;
-            $validTotals = array_column(array_filter($periodGrades, fn ($pg) => $pg['total'] !== null), 'total');
-            if (count($validTotals) > 0) {
-                $annualTotal = round(array_sum($validTotals) / count($validTotals), 2);
+            $validTotals = array_column(array_filter(
+                array_slice($periodGrades, 0, 3),
+                fn (array $pg): bool => $pg['total'] !== null,
+            ), 'total');
+            if ($periods->count() >= 3 && count($validTotals) === 3) {
+                $annualTotal = $this->gradebook2026Policy->annualAverage(
+                    (float) $validTotals[0],
+                    (float) $validTotals[1],
+                    (float) $validTotals[2],
+                );
             }
+
+            $eligibleForSupplementary = $this->gradebook2026Policy->isSupplementaryEligible($annualTotal);
+            $passedSupplementary = $eligibleForSupplementary && $supTotal !== null && $supTotal >= 7;
+            $finalTotal = $this->gradebook2026Policy->annualFinalGrade($annualTotal, $supTotal);
+            $subjectStatus = match (true) {
+                $annualTotal === null => 'Sin datos',
+                $annualTotal >= 7 => 'Aprobado',
+                $passedSupplementary => 'Aprobado por supletorio',
+                $eligibleForSupplementary && $supTotal === null => 'Supletorio pendiente',
+                $eligibleForSupplementary => 'No alcanza 7,00 en supletorio',
+                default => 'Requiere revisiÃƒÆ’Ã‚Â³n de promociÃƒÆ’Ã‚Â³n',
+            };
 
             $subjectsData[] = [
                 'name' => $subject->subject_name,
                 'periods' => $periodGrades,
                 'supletorio' => $supTotal,
                 'annual' => $annualTotal,
+                'final' => $finalTotal,
+                'equivalent' => $finalTotal !== null
+                    ? $this->gradebook2026Policy->quantitativeEquivalent((float) $finalTotal)
+                    : null,
+                'status' => $subjectStatus,
             ];
         }
+
+        $hasThreeTrimesters = $periods->count() >= 3;
+        $hasSubjects = $subjectsData !== [];
+        $hasCompleteSubjectGrades = $hasSubjects && collect($subjectsData)->every(
+            fn (array $subjectData): bool => $subjectData['final'] !== null,
+        );
+        $allSubjectsPassed = $hasCompleteSubjectGrades && collect($subjectsData)->every(
+            fn (array $subjectData): bool => $subjectData['final'] >= 7,
+        );
+        $hasPendingSupplementary = collect($subjectsData)->contains(
+            fn (array $subjectData): bool => $subjectData['status'] === 'Supletorio pendiente',
+        );
+        $promotionStatus = match (true) {
+            ! $hasThreeTrimesters => 'AÃƒÆ’Ã‚Â±o lectivo en curso',
+            ! $hasCompleteSubjectGrades => 'Pendiente de registro',
+            $allSubjectsPassed => 'PROMOVIDO',
+            $hasPendingSupplementary => 'Pendiente de supletorio',
+            default => 'Requiere validaciÃƒÆ’Ã‚Â³n institucional',
+        };
+        $recommendations = collect($subjectsData)
+            ->filter(fn (array $subjectData): bool => $subjectData['final'] !== null && $subjectData['final'] < 7)
+            ->pluck('name')
+            ->values()
+            ->all();
+
+        $periodAverages = [];
+        for ($periodIndex = 0; $periodIndex < 3; $periodIndex++) {
+            $periodTotals = collect($subjectsData)
+                ->map(fn (array $subjectData): ?float => $subjectData['periods'][$periodIndex]['total'] ?? null)
+                ->filter(fn (?float $total): bool => $total !== null)
+                ->all();
+
+            $periodAverages[] = count($periodTotals) > 0
+                ? $this->gradebook2026Policy->truncate(array_sum($periodTotals) / count($periodTotals))
+                : null;
+        }
+
+        $finalTotals = array_column(array_filter(
+            $subjectsData,
+            fn (array $subjectData): bool => $subjectData['final'] !== null,
+        ), 'final');
+        $annualAverage = $hasCompleteSubjectGrades && ! $hasPendingSupplementary && $finalTotals !== []
+            ? $this->gradebook2026Policy->truncate(array_sum($finalTotals) / count($finalTotals))
+            : null;
+        $annualSummary = [
+            'periodAverages' => $periodAverages,
+            'annualAverage' => $annualAverage,
+        ];
 
         $attendanceSummary = [
             'justified' => 0,
@@ -1675,24 +1912,30 @@ class GradebookPdfService
             'qualSubjectsData' => $qualSubjectsData,
             'periods' => $periods,
             'attendanceSummary' => $attendanceSummary,
+            'annualSummary' => $annualSummary,
+            'promotionStatus' => $promotionStatus,
+            'recommendations' => $recommendations,
             'gradeName' => $gradeName,
+            'levelName' => $gradeData->nivel->nivel_name ?? '',
             'gradeId' => $gradeId,
             'yearId' => $yearId,
-            'shiftName' => $gradeData->nivel?->shift?->shift_name ?? '',
+            'shiftName' => $gradeData->nivel->shift->shift_name ?? '',
             'yearName' => $year->year_name ?? '',
             'teacherName' => $ctx['teacher_name'] ?? '',
             'gradingScheme' => $gradingScheme,
+            'formativePercentage' => $gradingScheme->formative_percentage ?? 70,
+            'summativePercentage' => ($gradingScheme->exam_percentage ?? 20) + ($gradingScheme->project_percentage ?? 10),
             'generatedAt' => now()->format('d/m/Y H:i'),
         ];
 
         return [
-            'binary' => $this->renderPdf('pdf.student-annual-report', $viewData, 'a4', 'portrait'),
+            'viewData' => $viewData,
             'filename' => $filename,
         ];
     }
 
     /**
-     * BÃºsquedas baratas compartidas para validaciÃ³n y nombres de archivo.
+     * BÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Âºsquedas baratas compartidas para validaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n y nombres de archivo.
      *
      * @param  array<string, mixed>  $ctx
      * @return array{year_id: int, tutorSchedule: object, student: object|null, period: object|null, gradeName: string}
@@ -1704,7 +1947,7 @@ class GradebookPdfService
 
         $tutorSchedule = $this->tutorSchedule($teacherId, $yearId);
 
-        abort_if(! $tutorSchedule, 404, __('No se encontrÃ³ asignaciÃ³n de tutorÃ­a.'));
+        abort_if(! $tutorSchedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ asignaciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n de tutorÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­a.'));
 
         $student = null;
         if (isset($ctx['student_id'])) {
@@ -1746,10 +1989,10 @@ class GradebookPdfService
             ->with('grade', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontrÃ³ el horario.'));
+        abort_if(! $schedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ el horario.'));
 
         $period = isset($ctx['trimester_id']) ? AcademicPeriod::find($ctx['trimester_id']) : null;
-        abort_if($period && $period->is_supletorio, 404, __('No se encontrÃ³ el trimestre.'));
+        abort_if($period && $period->is_supletorio, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ el trimestre.'));
 
         return [
             'year_id' => $yearId,
@@ -1770,7 +2013,7 @@ class GradebookPdfService
 
     /**
      * Contexto base para los reportes por asignatura (formative/summative/
-     * qualitative): datos de cabecera mÃ¡s la lista de estudiantes del grado.
+     * qualitative): datos de cabecera mÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡s la lista de estudiantes del grado.
      *
      * @param  array<string, mixed>  $ctx
      * @return array<string, mixed>
@@ -1787,10 +2030,10 @@ class GradebookPdfService
             ->with('grade.nivel.shift', 'subject')
             ->first();
 
-        abort_if(! $schedule, 404, __('No se encontrÃ³ el horario.'));
+        abort_if(! $schedule, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ el horario.'));
 
         $period = AcademicPeriod::find($ctx['trimester_id'] ?? 0);
-        abort_if(! $period || $period->is_supletorio, 404, __('No se encontrÃ³ el trimestre.'));
+        abort_if(! $period || $period->is_supletorio, 404, __('No se encontrÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³ el trimestre.'));
 
         $studentQuery = Student::whereHas('enrollments', fn ($q) => $q->active()->where('grade_id', $ctx['grade_id'])->where('year_id', $yearId))
             ->with('user')
@@ -1900,7 +2143,7 @@ class GradebookPdfService
                 }
             }
 
-            $letter = $qualitative->calculateAverageFromValues($type, $values) ?? 'â€”';
+            $letter = $qualitative->calculateAverageFromValues($type, $values) ?? 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â';
             $obsKey = null;
 
             if ($type !== 'reading_promotion') {
@@ -1912,13 +2155,19 @@ class GradebookPdfService
                 'letter' => $letter,
                 'obs' => $obsKey,
                 'score' => $totalScore,
+                'values' => $values,
             ];
         }
+
+        $annualLetter = count($periodGrades) >= 3
+            ? $qualitative->calculateAverageFromPeriods($type, array_column(array_slice($periodGrades, 0, 3), 'values'))
+            : null;
 
         return [
             'name' => $subject->subject_name,
             'type' => $type,
             'periods' => $periodGrades,
+            'annualLetter' => $annualLetter ?? 'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â',
         ];
     }
 
@@ -1961,7 +2210,7 @@ class GradebookPdfService
     }
 
     /**
-     * Render con las mismas opciones de pÃ¡gina que el controlador previo.
+     * Render con las mismas opciones de pÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡gina que el controlador previo.
      */
     protected function renderPdf(string $view, array $data, string $paper, string $orientation): string
     {
