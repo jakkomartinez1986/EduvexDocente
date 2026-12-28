@@ -71,3 +71,14 @@ it('divide la nota de lectura entre el total de indicadores (vacios cuentan como
     // 30 / 6 indicadores = 5 (C-). Si se dividiera entre los 3 calificados daria A+.
     expect($result['periods'][0]['letter'])->toBe('C-');
 });
+
+it('muestra guion cuando no hay datos cualitativos registrados', function (): void {
+    $context = syncContext();
+    $context['grade']->update(['grade_name' => '8° EGB Basica Superior']);
+    $student = $context['students']->first();
+
+    $result = buildQualitativeReportData('career_guidance', $context, $student->id);
+
+    expect($result['periods'][0]['letter'])->toBe('-')
+        ->and($result['annualLetter'])->toBe('-');
+});

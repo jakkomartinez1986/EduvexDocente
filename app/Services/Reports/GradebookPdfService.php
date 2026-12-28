@@ -22,6 +22,7 @@ use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\TeacherManagement\Attendances\Attendance;
 use App\Models\User;
+use App\Services\Academic\BehavioralEvaluationService;
 use App\Services\Academic\FormativeInputComplianceService;
 use App\Services\Academic\Gradebook2026PolicyService;
 use App\Services\Academic\GradebookReportComputer;
@@ -174,6 +175,7 @@ class GradebookPdfService
 
                 return array_values(array_merge(
                     $templateBucket,
+                    $type === self::TUTOR_ALL_ANNUAL ? ["behavioral:{$r['year_id']}"] : [],
                     ClassSchedule::where('grade_id', $r['tutorSchedule']->grade_id)
                         ->where('year_id', $r['year_id'])
                         ->distinct()
@@ -187,7 +189,13 @@ class GradebookPdfService
                 return $templateBucket;
             }
 
-            return array_merge($templateBucket, ["student:{$ctx['student_id']}"]);
+            $r = $this->tutorResolved($ctx);
+
+            return array_merge(
+                $templateBucket,
+                $type === self::STUDENT_ANNUAL ? ["behavioral:{$r['year_id']}"] : [],
+                ["student:{$ctx['student_id']}"],
+            );
         }
 
         if (! isset($ctx['subject_id'], $ctx['grade_id'])) {
@@ -1814,7 +1822,7 @@ class GradebookPdfService
                 $passedSupplementary => 'Aprobado por supletorio',
                 $eligibleForSupplementary && $supTotal === null => 'Supletorio pendiente',
                 $eligibleForSupplementary => 'No alcanza 7,00 en supletorio',
-                default => 'Requiere revisiÃƒÆ’Ã‚Â³n de promociÃƒÆ’Ã‚Â³n',
+                default => 'Requiere revisión de promoción',
             };
 
             $subjectsData[] = [
@@ -1842,11 +1850,11 @@ class GradebookPdfService
             fn (array $subjectData): bool => $subjectData['status'] === 'Supletorio pendiente',
         );
         $promotionStatus = match (true) {
-            ! $hasThreeTrimesters => 'AÃƒÆ’Ã‚Â±o lectivo en curso',
+            ! $hasThreeTrimesters => 'Año lectivo en curso',
             ! $hasCompleteSubjectGrades => 'Pendiente de registro',
             $allSubjectsPassed => 'PROMOVIDO',
             $hasPendingSupplementary => 'Pendiente de supletorio',
-            default => 'Requiere validaciÃƒÆ’Ã‚Â³n institucional',
+            default => 'Requiere validación institucional',
         };
         $recommendations = collect($subjectsData)
             ->filter(fn (array $subjectData): bool => $subjectData['final'] !== null && $subjectData['final'] < 7)
@@ -1905,11 +1913,15 @@ class GradebookPdfService
 
         $filename = $this->filename(self::STUDENT_ANNUAL, $ctx);
 
+        $behavioralConsolidation = app(BehavioralEvaluationService::class)
+            ->consolidateForStudent($studentId, $yearId);
+
         $viewData = [
             'school' => $school,
             'student' => $student,
             'subjectsData' => $subjectsData,
             'qualSubjectsData' => $qualSubjectsData,
+            'behavioralConsolidation' => $behavioralConsolidation,
             'periods' => $periods,
             'attendanceSummary' => $attendanceSummary,
             'annualSummary' => $annualSummary,
@@ -2143,7 +2155,7 @@ class GradebookPdfService
                 }
             }
 
-            $letter = $qualitative->calculateAverageFromValues($type, $values) ?? 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â';
+            $letter = $qualitative->calculateAverageFromValues($type, $values) ?? '-';
             $obsKey = null;
 
             if ($type !== 'reading_promotion') {
@@ -2167,7 +2179,7 @@ class GradebookPdfService
             'name' => $subject->subject_name,
             'type' => $type,
             'periods' => $periodGrades,
-            'annualLetter' => $annualLetter ?? 'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â',
+            'annualLetter' => $annualLetter ?? '-',
         ];
     }
 

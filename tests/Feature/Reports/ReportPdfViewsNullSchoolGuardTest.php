@@ -68,8 +68,10 @@ it('renderiza el reporte rediseñado del parcial con una sola firma del docente 
     expect($html)
         ->toContain('INFORME DE PROGRESO DE APRENDIZAJE')
         ->toContain('Animación a la lectura')
-        ->toContain('Acompañamiento integral en el aula')
         ->toContain('Requiere refuerzo pedagógico')
+        ->toContain('Recomendaciones para la mejora académica')
+        ->not->toContain('Acompañamiento integral en el aula')
+        ->not->toContain('Evaluación comportamental')
         ->not->toContain('Representante')
         ->and(substr_count($html, 'class="signature-line"'))->toBe(1);
 });
@@ -132,6 +134,8 @@ it('renderiza el informe anual con trimestres, supletorio y resultado final norm
         ->toContain('Aprobado por supletorio')
         ->toContain('Acompañamiento integral en el aula')
         ->toContain('No hay una evaluación comportamental registrada en el sistema.')
+        ->not->toContain('Recomendaciones para la mejora académica')
+        ->not->toContain('No se registran asignaturas cuantitativas con promedio final igual o menor a 6,99')
         ->toContain('PROMOVIDO')
         ->and(substr_count($html, 'class="line"'))->toBe(1);
 });

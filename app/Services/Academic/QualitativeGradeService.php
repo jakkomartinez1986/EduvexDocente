@@ -456,4 +456,9 @@ final class QualitativeGradeService
     {
         return $type === 'reading_promotion';
     }
+
+    public function qualitativeValueFor(mixed $letter): ?int
+    {
+        return is_string($letter) ? (self::QUAL_VALUE_MAP[$letter] ?? null) : null;
+    }
 }

@@ -4,6 +4,7 @@ namespace App\Models\Identity\Intake;
 
 use App\Models\Identity\Users\Representative;
 use App\Models\Identity\Users\Student;
+use App\Models\Identity\Users\Teacher;
 use App\Models\Setting\EducationalSettings\Grade;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\User;
@@ -29,6 +30,9 @@ use Illuminate\Support\Carbon;
  * @property string|null $representative_dni
  * @property int|null $matched_representative_id
  * @property int|null $matched_representative_user_id
+ * @property string|null $teacher_dni
+ * @property int|null $matched_teacher_id
+ * @property int|null $matched_teacher_user_id
  * @property array<string, mixed> $payload
  * @property array<string, array{from:mixed,to:mixed}>|null $diff
  * @property bool $consent_accepted
@@ -46,6 +50,7 @@ use Illuminate\Support\Carbon;
     'student_intake_link_id', 'grade_id', 'year_id', 'type', 'status', 'action',
     'student_dni', 'student_birth_date', 'matched_student_id', 'matched_student_user_id',
     'representative_dni', 'matched_representative_id', 'matched_representative_user_id',
+    'teacher_dni', 'matched_teacher_id', 'matched_teacher_user_id',
     'payload', 'diff', 'consent_accepted', 'consent_version', 'consent_accepted_at', 'consent_ip',
     'reviewed_by', 'reviewed_at', 'review_notes', 'applied_action',
 ])]
@@ -65,6 +70,8 @@ class StudentIntakeSubmission extends Model
             'matched_student_user_id' => 'integer',
             'matched_representative_id' => 'integer',
             'matched_representative_user_id' => 'integer',
+            'matched_teacher_id' => 'integer',
+            'matched_teacher_user_id' => 'integer',
             'payload' => 'array',
             'diff' => 'array',
             'consent_accepted' => 'boolean',
@@ -128,6 +135,22 @@ class StudentIntakeSubmission extends Model
     public function matchedRepresentativeUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'matched_representative_user_id');
+    }
+
+    /**
+     * @return BelongsTo<Teacher, $this>
+     */
+    public function matchedTeacher(): BelongsTo
+    {
+        return $this->belongsTo(Teacher::class, 'matched_teacher_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function matchedTeacherUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'matched_teacher_user_id');
     }
 
     /**
