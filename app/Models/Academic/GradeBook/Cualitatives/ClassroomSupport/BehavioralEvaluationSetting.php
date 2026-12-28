@@ -5,7 +5,6 @@ namespace App\Models\Academic\GradeBook\Cualitatives\ClassroomSupport;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -18,7 +17,7 @@ use Illuminate\Support\Carbon;
  * @property bool $is_active
  * @property int $emotional_skill_id
  * @property array<int, int> $selected_social_skill_ids
- * @property array<int, array{min: int, max: int, description: string}> $thresholds
+ * @property array<int, array{min:int,max:int,description:string}> $thresholds
  * @property int|null $created_by
  * @property Carbon|null $frozen_at
  * @property string|null $notes
@@ -31,8 +30,6 @@ use Illuminate\Support\Carbon;
 ])]
 class BehavioralEvaluationSetting extends Model
 {
-    use HasFactory;
-
     public const STATUS_DRAFT = 'draft';
 
     public const STATUS_PUBLISHED = 'published';
@@ -53,16 +50,25 @@ class BehavioralEvaluationSetting extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<ScolarYear, $this>
+     */
     public function year(): BelongsTo
     {
         return $this->belongsTo(ScolarYear::class, 'year_id');
     }
 
+    /**
+     * @return BelongsTo<IntegralClassroomSupportIndicator, $this>
+     */
     public function emotionalSkill(): BelongsTo
     {
         return $this->belongsTo(IntegralClassroomSupportIndicator::class, 'emotional_skill_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

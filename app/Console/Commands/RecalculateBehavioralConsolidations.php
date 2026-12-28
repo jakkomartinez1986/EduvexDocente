@@ -32,7 +32,8 @@ class RecalculateBehavioralConsolidations extends Command
             return self::FAILURE;
         }
 
-        $count = $behavioral->recalculateDivergences($yearId, $actor, (string) $this->option('reason'));
+        $reason = $this->option('reason');
+        $count = $behavioral->recalculateDivergences($yearId, $actor, is_string($reason) ? $reason : 'Correccion tras cierre de Junta');
 
         $this->info("Recalculadas {$count} consolidación(es) comportamentales autorizadas.");
 

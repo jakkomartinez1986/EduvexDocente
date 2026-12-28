@@ -174,13 +174,13 @@ final class BehavioralEvaluationService
         }
 
         foreach ($thresholds as $range) {
-            if (! is_array($range) || ! isset($range['min'], $range['max'], $range['description'])) {
+            if (! isset($range['min'], $range['max'], $range['description'])) {
                 throw new \InvalidArgumentException('Cada umbral requiere min, max y description.');
             }
 
-            $min = (int) $range['min'];
-            $max = (int) $range['max'];
-            $description = trim((string) $range['description']);
+            $min = is_numeric($range['min']) ? (int) $range['min'] : -1;
+            $max = is_numeric($range['max']) ? (int) $range['max'] : -1;
+            $description = trim(is_string($range['description']) ? $range['description'] : '');
 
             if ($min > $max || $min < self::MIN_SCORE || $max > self::MAX_SCORE) {
                 throw new \InvalidArgumentException('Los rangos de la matriz deben estar dentro de 4 a 16 y ser ordenados.');
@@ -368,17 +368,20 @@ final class BehavioralEvaluationService
             ]);
         }
 
+        $latestVersion = $latest->version ?? 0;
+        $setting = $computed['setting'];
+
         $consolidation = BehavioralConsolidation::create([
             'year_id' => $yearId,
             'trimester_id' => $trimesterId,
             'student_id' => $studentId,
-            'setting_id' => $computed['setting']?->id,
-            'setting_version' => $computed['setting']?->version ?? 0,
+            'setting_id' => $setting?->id,
+            'setting_version' => $setting->version ?? 0,
             'support_letter' => $computed['support_letter'],
             'behavior_description' => $computed['behavior_description'],
             'is_ambiguous' => $computed['is_ambiguous'],
             'source_hash' => $computed['source_hash'],
-            'version' => ($latest?->version ?? 0) + 1,
+            'version' => $latestVersion + 1,
             'reason' => $latest === null ? 'initial' : 'source_changed',
             'closed_under_lock' => $computed['closed_under_lock'],
         ]);
@@ -403,17 +406,20 @@ final class BehavioralEvaluationService
         $computed = $this->computeForStudent($studentId, $yearId, $trimesterId);
         $latest = $this->latestConsolidation($studentId, $yearId, $trimesterId);
 
+        $latestVersion = $latest->version ?? 0;
+        $setting = $computed['setting'];
+
         $consolidation = BehavioralConsolidation::create([
             'year_id' => $yearId,
             'trimester_id' => $trimesterId,
             'student_id' => $studentId,
-            'setting_id' => $computed['setting']?->id,
-            'setting_version' => $computed['setting']?->version ?? 0,
+            'setting_id' => $setting?->id,
+            'setting_version' => $setting->version ?? 0,
             'support_letter' => $computed['support_letter'],
             'behavior_description' => $computed['behavior_description'],
             'is_ambiguous' => $computed['is_ambiguous'],
             'source_hash' => $computed['source_hash'],
-            'version' => ($latest?->version ?? 0) + 1,
+            'version' => $latestVersion + 1,
             'reason' => $reason !== '' ? $reason : 'authorized_recalculation',
             'closed_under_lock' => true,
             'triggered_by' => (int) $actor->id,
@@ -468,6 +474,7 @@ final class BehavioralEvaluationService
      */
     private function lockedTrimesterIds(int $yearId): array
     {
+        /** @var list<int|null> */
         return GradeClosure::query()
             ->where('year_id', $yearId)
             ->where('is_locked', true)
@@ -483,6 +490,7 @@ final class BehavioralEvaluationService
      */
     private function studentIdsForYear(int $yearId): array
     {
+        /** @var list<int> */
         return IntegralClassroomSupport::query()
             ->where('year_id', $yearId)
             ->distinct()

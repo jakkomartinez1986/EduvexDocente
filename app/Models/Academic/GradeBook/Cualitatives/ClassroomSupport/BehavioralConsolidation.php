@@ -7,7 +7,6 @@ use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -37,8 +36,6 @@ use Illuminate\Support\Carbon;
 ])]
 class BehavioralConsolidation extends Model
 {
-    use HasFactory;
-
     protected function casts(): array
     {
         return [
@@ -54,26 +51,41 @@ class BehavioralConsolidation extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<ScolarYear, $this>
+     */
     public function year(): BelongsTo
     {
         return $this->belongsTo(ScolarYear::class, 'year_id');
     }
 
+    /**
+     * @return BelongsTo<AcademicPeriod, $this>
+     */
     public function trimester(): BelongsTo
     {
         return $this->belongsTo(AcademicPeriod::class, 'trimester_id');
     }
 
+    /**
+     * @return BelongsTo<Student, $this>
+     */
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class, 'student_id');
     }
 
+    /**
+     * @return BelongsTo<BehavioralEvaluationSetting, $this>
+     */
     public function setting(): BelongsTo
     {
         return $this->belongsTo(BehavioralEvaluationSetting::class, 'setting_id');
     }
 
+    /**
+     * @return BelongsTo<User, $this>
+     */
     public function triggeredBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'triggered_by');
