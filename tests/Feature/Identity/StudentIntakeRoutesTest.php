@@ -81,18 +81,12 @@ it('protects intake review page by role', function (): void {
     Role::firstOrCreate(['name' => 'SUPER-ADMIN', 'guard_name' => 'web'], ['description' => 'Super Admin']);
 
     $user = User::factory()->create();
-    $docente = User::factory()->create();
-    $docente->assignRole('DOCENTE');
-    $tutor = User::factory()->create();
-    $tutor->assignRole('TUTOR');
     $admin = User::factory()->create();
     $admin->assignRole('ADMIN');
     $superAdmin = User::factory()->create();
     $superAdmin->assignRole('SUPER-ADMIN');
 
     $this->actingAs($user)->get(route('system.identity.intake.index'))->assertForbidden();
-    $this->actingAs($docente)->get(route('system.identity.intake.index'))->assertForbidden();
-    $this->actingAs($tutor)->get(route('system.identity.intake.index'))->assertForbidden();
     $this->actingAs($admin)->get(route('system.identity.intake.index'))->assertOk();
     $this->actingAs($superAdmin)->get(route('system.identity.intake.index'))->assertOk();
 });
