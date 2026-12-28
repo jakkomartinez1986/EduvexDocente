@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 use App\Models\Identity\Intake\StudentIntakeLink;
 use App\Models\Identity\Intake\StudentIntakeSubmission;
@@ -29,22 +29,72 @@ new #[Title('Compartir formulario de registro')] class extends Component {
 
     public function mount(AcademicYearService $years): void
     {
-        abort_unless(auth()->user()?->hasAnyRole(['ADMIN', 'SUPER-ADMIN']), 403);
-
-        $this->accessContext = 'admin';
         $this->yearId = $years->getActiveYearId();
-        $this->grades = Grade::query()
-            ->with('nivel.shift')
-            ->where('status', 1)
-            ->orderBy('grade_name')
-            ->orderBy('section')
-            ->get()
-            ->map(fn (Grade $grade) => [
-                'id' => $grade->id,
-                'name' => $this->gradeLabel($grade),
-            ])
-            ->all();
-        $this->gradeId = $this->grades[0]['id'] ?? null;
+        $user = auth()->user();
+
+        if ($user?->hasAnyRole(['ADMIN', 'SUPER-ADMIN'])) {
+            $this->accessContext = 'admin';
+            $this->grades = Grade::query()
+                ->with('nivel.shift')
+                ->where('status', 1)
+                ->orderBy('grade_name')
+                ->orderBy('section')
+                ->get()
+                ->map(fn (Grade $grade) => [
+                    'id' => $grade->id,
+                    'name' => $this->gradeLabel($grade),
+                ])
+                ->all();
+            $this->gradeId = $this->grades[0]['id'] ?? null;
+            return;
+        }
+
+        $requestedContext = request()->query('context');
+        if ($requestedContext === 'tutor') {
+            abort_unless($user?->hasRole('TUTOR'), 403);
+            $this->accessContext = 'tutor';
+        } elseif ($requestedContext === 'teacher') {
+            abort_unless($user?->hasRole('DOCENTE'), 403);
+            $this->accessContext = 'teacher';
+        } elseif ($user?->hasRole('DOCENTE')) {
+            $this->accessContext = 'teacher';
+        } elseif ($user?->hasRole('TUTOR')) {
+            $this->accessContext = 'tutor';
+        } else {
+            abort(403);
+        }
+
+        $teacher = $user?->teacher;
+        if ($teacher && $this->yearId) {
+            $schedules = $teacher->classSchedules()
+                ->where('year_id', $this->yearId)
+                ->where('is_active', true)
+                ->when(
+                    $this->accessContext === 'tutor',
+                    fn ($query) => $query->whereHas(
+                        'subject',
+                        fn ($subjectQuery) => $subjectQuery->where('subject_name', 'like', '%Acompañamiento integral en el aula%'),
+                    ),
+                )
+                ->with('grade.nivel.shift')
+                ->get();
+
+            $this->grades = $schedules
+                ->map(fn ($schedule) => $schedule->grade)
+                ->filter()
+                ->unique('id')
+                ->sortBy(fn (Grade $grade) => $grade->grade_name.' '.$grade->section)
+                ->map(fn (Grade $grade) => [
+                    'id' => $grade->id,
+                    'name' => $this->gradeLabel($grade),
+                ])
+                ->values()
+                ->all();
+
+            $this->gradeId = $this->grades[0]['id'] ?? null;
+        }
+
+        abort_unless($this->gradeId && $this->yearId, 403);
     }
 
     private function gradeLabel(Grade $grade): string
@@ -52,7 +102,7 @@ new #[Title('Compartir formulario de registro')] class extends Component {
         $course = trim($grade->grade_name.' '.($grade->section ?? ''));
         $shift = $grade->nivel?->shift?->shift_name;
 
-        return $shift ? $course.' � '.$shift : $course;
+        return $shift ? $course.' · '.$shift : $course;
     }
 
     public function updatedGradeId(): void
@@ -79,7 +129,43 @@ new #[Title('Compartir formulario de registro')] class extends Component {
 
     private function canManageContext(int $gradeId, int $yearId): bool
     {
-        return auth()->user()?->hasAnyRole(['ADMIN', 'SUPER-ADMIN']) ?? false;
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+        if ($user->hasAnyRole(['ADMIN', 'SUPER-ADMIN'])) {
+            return true;
+        }
+
+        $teacher = $user->teacher;
+        if (! $teacher) {
+            return false;
+        }
+
+        if ($this->accessContext === 'teacher' && ! $user->hasRole('DOCENTE')) {
+            return false;
+        }
+
+        if ($this->accessContext === 'tutor' && ! $user->hasRole('TUTOR')) {
+            return false;
+        }
+
+        if (! in_array($this->accessContext, ['teacher', 'tutor'], true)) {
+            return false;
+        }
+
+        return $teacher->classSchedules()
+            ->where('grade_id', $gradeId)
+            ->where('year_id', $yearId)
+            ->where('is_active', true)
+            ->when(
+                $this->accessContext === 'tutor',
+                fn ($query) => $query->whereHas(
+                    'subject',
+                    fn ($subjectQuery) => $subjectQuery->where('subject_name', 'like', '%Acompañamiento integral en el aula%'),
+                ),
+            )
+            ->exists();
     }
 
     private function linkRouteForType(string $type): string
@@ -102,7 +188,11 @@ new #[Title('Compartir formulario de registro')] class extends Component {
 
     public function generateLink(StudentIntakeService $service): void
     {
-        if (! $this->gradeId || ! $this->yearId || ! in_array($this->linkType, ['student', 'representative', 'teacher'], true) || ! $this->canManageContext($this->gradeId, $this->yearId)) {
+        $allowedTypes = $this->accessContext === 'admin'
+            ? ['student', 'representative', 'teacher']
+            : ['student', 'representative'];
+
+        if (! $this->gradeId || ! $this->yearId || ! in_array($this->linkType, $allowedTypes, true) || ! $this->canManageContext($this->gradeId, $this->yearId)) {
             abort(403);
         }
 
@@ -176,7 +266,7 @@ new #[Title('Compartir formulario de registro')] class extends Component {
     {
         $submission = StudentIntakeSubmission::query()->whereKey($id)->firstOrFail();
         abort_unless($this->canManageContext($submission->grade_id, $submission->year_id), 403);
-        $service->reject($submission, auth()->id(), $this->reviewReason ?: 'Rechazado en revisi�n');
+        $service->reject($submission, auth()->id(), $this->reviewReason ?: 'Rechazado en revisión');
         $this->reviewReason = '';
         Flux::toast(variant: 'success', text: 'Ficha rechazada.');
     }
@@ -215,7 +305,7 @@ new #[Title('Compartir formulario de registro')] class extends Component {
     <div class="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
             <flux:heading size="xl">Compartir formulario de registro</flux:heading>
-            <flux:text class="mt-1">Genera enlaces y c�digos QR por curso/a�o, recibe fichas pendientes y aprueba o rechaza.</flux:text>
+            <flux:text class="mt-1">Genera enlaces y códigos QR por curso/año, recibe fichas pendientes y aprueba o rechaza.</flux:text>
         </div>
         @if($grades !== [])
             <div class="w-full md:w-72">
@@ -234,17 +324,19 @@ new #[Title('Compartir formulario de registro')] class extends Component {
             <flux:select wire:model="linkType" label="Tipo">
                 <option value="student">Estudiante</option>
                 <option value="representative">Representante</option>
-                <option value="teacher">Docente</option>
+                @if ($accessContext === 'admin')
+                    <option value="teacher">Docente</option>
+                @endif
             </flux:select>
             <flux:input wire:model="expiresAt" type="datetime-local" label="Expira (opcional)" />
-            <flux:input wire:model="maxUses" type="number" min="1" label="M�ximo de usos (opcional)" />
+            <flux:input wire:model="maxUses" type="number" min="1" label="Máximo de usos (opcional)" />
             <flux:button wire:click="generateLink" variant="primary">Generar enlace</flux:button>
             @if ($generatedUrl)
                 <div class="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
                     <flux:textarea readonly label="Enlace para compartir" rows="3">{{ $generatedUrl }}</flux:textarea>
                     <div class="flex flex-col items-center gap-2">
                         <flux:text variant="subtle">Escanea para abrir el formulario</flux:text>
-                        <div class="rounded-lg border border-zinc-200 bg-white p-2 dark:border-zinc-700 [&>svg]:h-40 [&>svg]:w-40" role="img" aria-label="C�digo QR del formulario">
+                        <div class="rounded-lg border border-zinc-200 bg-white p-2 dark:border-zinc-700 [&>svg]:h-40 [&>svg]:w-40" role="img" aria-label="Código QR del formulario">
                             {!! $this->generatedQrSvg !!}
                         </div>
                     </div>
@@ -283,7 +375,7 @@ new #[Title('Compartir formulario de registro')] class extends Component {
         <div class="flex flex-col md:flex-row md:items-center justify-between mb-4 gap-4">
             <flux:heading size="lg">Fichas recibidas</flux:heading>
             <div class="flex gap-3 items-end">
-                <flux:input wire:model="reviewReason" label="Motivo/nota de revisi�n (opcional)" />
+                <flux:input wire:model="reviewReason" label="Motivo/nota de revisión (opcional)" />
                 <flux:select wire:model.live="statusFilter" class="max-w-48" label="Estado">
                     <option value="pending">Pendientes</option>
                     <option value="approved">Aprobadas</option>
@@ -303,13 +395,13 @@ new #[Title('Compartir formulario de registro')] class extends Component {
                             <div class="text-sm mt-2">
                                 {{ data_get($submission->payload, 'lastname') }} {{ data_get($submission->payload, 'name') }}
                                 @if($submission->type === 'representative')
-                                    <span class="text-zinc-500">· estudiante {{ $submission->student_dni }}</span>
+                                    <span class="text-zinc-500">→ estudiante {{ $submission->student_dni }}</span>
                                 @endif
                             </div>
                             @if(is_array($submission->diff) && $submission->diff !== [])
                                 <div class="mt-3 text-xs text-zinc-600 dark:text-zinc-300 space-y-1">
                                     @foreach($submission->diff as $field => $change)
-                                        <div><span class="font-medium">{{ $field }}</span>: {{ is_scalar($change['from'] ?? null) ? ($change['from'] ?? '�') : json_encode($change['from'] ?? null) }} ? {{ is_scalar($change['to'] ?? null) ? ($change['to'] ?? '�') : json_encode($change['to'] ?? null) }}</div>
+                                        <div><span class="font-medium">{{ $field }}</span>: {{ is_scalar($change['from'] ?? null) ? ($change['from'] ?? '—') : json_encode($change['from'] ?? null) }} → {{ is_scalar($change['to'] ?? null) ? ($change['to'] ?? '—') : json_encode($change['to'] ?? null) }}</div>
                                     @endforeach
                                 </div>
                             @endif
