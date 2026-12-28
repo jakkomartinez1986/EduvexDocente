@@ -36,7 +36,6 @@ new #[Title('Compartir formulario de registro')] class extends Component {
             $this->accessContext = 'admin';
             $this->grades = Grade::query()
                 ->with('nivel.shift')
-                ->where('status', 1)
                 ->orderBy('grade_name')
                 ->orderBy('section')
                 ->get()

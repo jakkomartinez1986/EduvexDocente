@@ -243,6 +243,28 @@ it('allows admin to generate a teacher intake link', function (): void {
     expect(StudentIntakeLink::query()->where('type', 'teacher')->count())->toBe(1);
 });
 
+it('lets admin and super-admin share links for inactive courses without activating them', function (string $role): void {
+    $ctx = intakeContext();
+    $inactiveGrade = Grade::factory()->create([
+        'nivel_id' => $ctx['grade']->nivel_id,
+        'status' => 0,
+    ]);
+    Role::query()->firstOrCreate(['name' => $role, 'guard_name' => 'web'], ['description' => $role]);
+    $user = User::factory()->create();
+    $user->assignRole($role);
+
+    Livewire::actingAs($user)
+        ->test('pages::system.identity.intake.index')
+        ->assertSet('grades', fn (array $grades): bool => collect($grades)->pluck('id')->contains($inactiveGrade->id))
+        ->set('gradeId', $inactiveGrade->id)
+        ->set('linkType', 'teacher')
+        ->call('generateLink')
+        ->assertSet('generatedUrl', fn ($value): bool => is_string($value) && str_contains($value, '/intake/teacher/'));
+
+    expect($inactiveGrade->fresh()->status)->toBe(0)
+        ->and(StudentIntakeLink::query()->where('grade_id', $inactiveGrade->id)->where('type', 'teacher')->count())->toBe(1);
+})->with(['ADMIN', 'SUPER-ADMIN']);
+
 it('publishes the registration form in the admin menu', function (): void {
     Role::query()->firstOrCreate(['name' => 'ADMIN', 'guard_name' => 'web'], ['description' => 'Admin']);
     $admin = User::factory()->create();
