@@ -158,49 +158,6 @@
                 </table>
             @endif
 
-            @if ($studentBehavior !== [])
-                <div class="section-title">
-                    3. {{ __('Evaluación comportamental / acompañamiento integral') }}
-                    <span>{{ __('Valoración trimestral · escala S / F / O / N') }}</span>
-                </div>
-                @foreach ($studentBehavior as $behavior)
-                    <table class="grades-table" style="margin-bottom:4px;">
-                        <thead>
-                            <tr>
-                                <th class="subject">{{ $behavior['name'] }}</th>
-                                <th style="width:25%;">{{ __('Valoración') }}{{ $behavior['averageLetter'] ? ' · '.$behavior['averageLetter'] : '' }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse ($behavior['indicators'] as $indicator)
-                                <tr>
-                                    <td class="subject" style="font-weight:normal;">{{ $indicator['name'] }}</td>
-                                    <td class="qual">{{ $indicator['value'] ? $indicator['value'].' · '.$indicator['label'] : '—' }}</td>
-                                </tr>
-                            @empty
-                                <tr><td colspan="2" style="text-align:center;">{{ __('No hay indicadores configurados.') }}</td></tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                @endforeach
-            @else
-                <div class="section-title">3. {{ __('Evaluación comportamental') }}</div>
-                <table class="behavior-table">
-                    <thead>
-                        <tr>
-                            <th>{{ __('TRANSFORMA LOS DESACUERDOS EN OPORTUNIDADES DE CRECIMIENTO Y COOPERACIÓN') }}</th>
-                            <th>{{ __('SE INVOLUCRA Y PARTICIPA EN INICIATIVAS QUE FAVORECEN LA CONVIVENCIA PACÍFICA') }}</th>
-                            <th>{{ __('DEMUESTRA HABILIDADES PARA LLEGAR A ACUERDOS Y ASUMIR COMPROMISOS') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td colspan="3">{{ __('No hay una evaluación comportamental registrada en el sistema.') }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-            @endif
-
             <div class="recommendations">
                 <strong>4. {{ __('Recomendaciones para la mejora académica') }} ({{ __('calificaciones del parcial inferiores a 7,00') }})</strong>
                 @if ($studentRecommendations !== [])

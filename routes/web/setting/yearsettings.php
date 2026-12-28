@@ -35,4 +35,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::livewire('/{id}', 'pages::system.settings.year.grading-schemes.show')->name('show');
         Route::livewire('/{id}/edit', 'pages::system.settings.year.grading-schemes.edit')->name('edit');
     });
+
+    // ── Con. Año Esc: Evaluación Comportamental ──
+    Route::prefix('system/settings/behavioral-evaluation')
+        ->name('admin.settings.behavioral-evaluation.')
+        ->middleware('role:ADMIN|SUPER-ADMIN')
+        ->group(function () {
+            Route::livewire('/', 'pages::system.settings.year.behavioral-evaluation.index')->name('index');
+        });
 });

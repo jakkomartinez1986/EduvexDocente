@@ -191,28 +191,36 @@
 
     @php
         $behavioralQual = collect($qualSubjectsData ?? [])->first(fn ($q) => ($q['type'] ?? '') === 'classroom_support');
-        $behaviorRecommendations = [];
-        if ($behavioralQual) {
-            $annualLetter = strtoupper((string) ($behavioralQual['annualLetter'] ?? ''));
-            if (in_array($annualLetter, ['N', 'O', 'D+', 'D-', 'E+', 'E-', 'C-', 'C+'], true)) {
-                $behaviorRecommendations[] = ($behavioralQual['name'] ?? __('Acompañamiento integral en el aula')).' ('.$annualLetter.')';
-            }
-        }
+        $behavior = $behavioralConsolidation ?? [];
     @endphp
     <div class="section-title slate">{{ __('Evaluación comportamental') }}</div>
     <table class="behavior-table">
         <thead>
             <tr>
-                <th>{{ __('TRANSFORMA LOS DESACUERDOS EN OPORTUNIDADES DE CRECIMIENTO Y COOPERACIÓN') }}</th>
-                <th>{{ __('SE INVOLUCRA Y PARTICIPA EN INICIATIVAS QUE FAVORECEN LA CONVIVENCIA PACÍFICA') }}</th>
-                <th>{{ __('DEMUESTRA HABILIDADES PARA LLEGAR A ACUERDOS Y ASUMIR COMPROMISOS') }}</th>
+                <th>{{ __('ACOMPAÑAMIENTO INTEGRAL EN EL AULA · PROMEDIO FINAL') }}</th>
+                <th>{{ __('EVALUACIÓN COMPORTAMENTAL') }}</th>
             </tr>
         </thead>
         <tbody>
             <tr>
-                <td colspan="3">
+                <td>
                     @if($behavioralQual)
-                        {{ $behavioralQual['name'] ?? __('Acompañamiento integral en el aula') }}: {{ __('Promedio final') }} {{ $behavioralQual['annualLetter'] ?? '—' }}
+                        {{ $behavioralQual['name'] ?? __('Acompañamiento integral en el aula') }}: {{ __('Promedio final') }} {{ $behavior['support_letter'] ?? $behavioralQual['annualLetter'] ?? '—' }}
+                    @else
+                        {{ __('No hay una evaluación comportamental registrada en el sistema.') }}
+                    @endif
+                </td>
+                <td>
+                    @if($behavior === [])
+                        {{ __('No hay una evaluación comportamental registrada en el sistema.') }}
+                    @elseif(empty($behavior['setting']))
+                        {{ __('Sin configuración institucional para la evaluación comportamental.') }}
+                    @elseif(! empty($behavior['requires_authorized_recalculation']))
+                        {{ __('Requiere recálculo autorizado tras cierre de Junta.') }}
+                    @elseif(! empty($behavior['behavior_description']))
+                        {{ $behavior['behavior_description'] }}
+                    @elseif(! empty($behavior['is_ambiguous']))
+                        {{ __('Requiere revisión institucional de la evaluación comportamental.') }}
                     @else
                         {{ __('No hay una evaluación comportamental registrada en el sistema.') }}
                     @endif
@@ -221,19 +229,6 @@
         </tbody>
     </table>
 
-    <div class="notice">
-        <h3>{{ __('Recomendaciones para la mejora académica (calificaciones iguales o menores a 6,99)') }}</h3>
-        @if(count($recommendations) > 0)
-            <p>{{ __('Asignaturas que requieren refuerzo:') }} {{ implode(', ', $recommendations) }}.</p>
-            <p>{{ __('Se recomienda completar el refuerzo pedagógico planificado por la institución y dar seguimiento al progreso del estudiante.') }}</p>
-        @endif
-        @if(count($behaviorRecommendations) > 0)
-            <p>{{ __('Acompañamiento/comportamiento: se recomienda reforzar') }} {{ implode(', ', $behaviorRecommendations) }} {{ __('mediante seguimiento y actividades de acompañamiento integral.') }}</p>
-        @endif
-        @if(count($recommendations) === 0 && count($behaviorRecommendations) === 0)
-            <p>{{ __('No se registran asignaturas cuantitativas con promedio final igual o menor a 6,99 ni alertas de acompañamiento comportamental.') }}</p>
-        @endif
-    </div>
     <div class="section-title amber">{{ __('Asistencia anual') }}</div>
     <table class="attendance-table">
         <thead>

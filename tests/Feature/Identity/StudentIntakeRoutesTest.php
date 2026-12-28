@@ -55,11 +55,44 @@ it('shows the shared left panel image on authentication and intake pages', funct
         ->assertSee('max-w-6xl', false);
 });
 
+it('shows public teacher intake form for active link and blocks revoked link', function (): void {
+    $grade = Grade::factory()->create();
+    $year = ScolarYear::factory()->create();
+    $creator = User::factory()->create();
+    $service = app(StudentIntakeService::class);
+
+    ['token' => $token, 'link' => $link] = $service->createLink($grade->id, $year->id, 'teacher', $creator->id, now()->addDay());
+
+    $this->get(route('public.intake.teacher', ['token' => $token]))
+        ->assertOk()
+        ->assertSee('Ficha del docente')
+        ->assertSee('Datos profesionales');
+
+    $service->revokeLink($link);
+
+    $this->get(route('public.intake.teacher', ['token' => $token]))
+        ->assertOk()
+        ->assertSee('Formulario no disponible');
+});
+
 it('protects intake review page by role', function (): void {
+    Role::firstOrCreate(['name' => 'DOCENTE', 'guard_name' => 'web'], ['description' => 'Docente']);
+    Role::firstOrCreate(['name' => 'TUTOR', 'guard_name' => 'web'], ['description' => 'Tutor']);
+    Role::firstOrCreate(['name' => 'SUPER-ADMIN', 'guard_name' => 'web'], ['description' => 'Super Admin']);
+
     $user = User::factory()->create();
+    $docente = User::factory()->create();
+    $docente->assignRole('DOCENTE');
+    $tutor = User::factory()->create();
+    $tutor->assignRole('TUTOR');
     $admin = User::factory()->create();
     $admin->assignRole('ADMIN');
+    $superAdmin = User::factory()->create();
+    $superAdmin->assignRole('SUPER-ADMIN');
 
     $this->actingAs($user)->get(route('system.identity.intake.index'))->assertForbidden();
+    $this->actingAs($docente)->get(route('system.identity.intake.index'))->assertForbidden();
+    $this->actingAs($tutor)->get(route('system.identity.intake.index'))->assertForbidden();
     $this->actingAs($admin)->get(route('system.identity.intake.index'))->assertOk();
+    $this->actingAs($superAdmin)->get(route('system.identity.intake.index'))->assertOk();
 });

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Identity\Users\Student;
+use App\Models\Identity\Users\Teacher;
 use App\Models\Management\Enrollments\StudentEnrollment;
 use App\Models\Setting\EducationalSettings\Grade;
 use App\Models\Setting\YearSettings\ScolarYear;
@@ -15,6 +16,7 @@ uses(RefreshDatabase::class);
 beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'ESTUDIANTE', 'guard_name' => 'web'], ['description' => 'Estudiante']);
     Role::firstOrCreate(['name' => 'REPRESENTANTE', 'guard_name' => 'web'], ['description' => 'Representante']);
+    Role::firstOrCreate(['name' => 'DOCENTE', 'guard_name' => 'web'], ['description' => 'Docente']);
 });
 
 function validEcuadorDni(string $seed = '171003406'): string
@@ -241,4 +243,50 @@ it('blocks submissions when link is expired or revoked', function (): void {
 
     expect(fn () => $service->submitStudent($expired, $payload, '127.0.0.1'))->toThrow(ValidationException::class);
     expect(fn () => $service->submitStudent($revoked, $payload, '127.0.0.1'))->toThrow(ValidationException::class);
+});
+
+it('creates a pending teacher submission and approves it creating user teacher with docente role', function (): void {
+    $grade = Grade::factory()->create();
+    $year = ScolarYear::factory()->create();
+    $reviewer = User::factory()->create();
+    $service = app(StudentIntakeService::class);
+
+    ['link' => $link] = $service->createLink($grade->id, $year->id, 'teacher', $reviewer->id);
+    $dni = validEcuadorDni('171003409');
+
+    $submission = $service->submitTeacher($link, [
+        'name' => 'Ana',
+        'lastname' => 'Torres',
+        'dni' => $dni,
+        'email' => 'ana.torres@example.com',
+        'phone' => '',
+        'cellphone' => '0991234567',
+        'address' => 'Quito',
+        'specialization' => 'Informática',
+        'title' => 'Ingeniera',
+        'education_level' => 'Tercer nivel',
+        'hire_date' => '2026-01-15',
+        'consent_version' => 'v1',
+    ], '127.0.0.1');
+
+    expect($submission->status)->toBe('pending')
+        ->and($submission->action)->toBe('create')
+        ->and($submission->teacher_dni)->toBe($dni);
+
+    $approved = $service->approve($submission, $reviewer->id, 'ok');
+
+    expect($approved->status)->toBe('approved')
+        ->and($approved->applied_action)->toBe('created')
+        ->and($approved->matched_teacher_id)->not->toBeNull();
+
+    $user = User::query()->where('dni', $dni)->firstOrFail();
+    expect($user->hasRole('DOCENTE'))->toBeTrue()
+        ->and($user->must_change_password)->toBeTrue();
+
+    $teacher = Teacher::query()->where('user_id', $user->id)->firstOrFail();
+    expect($teacher->specialization)->toBe('Informática')
+        ->and($teacher->title)->toBe('Ingeniera')
+        ->and($teacher->education_level)->toBe('Tercer nivel')
+        ->and($teacher->hire_date?->format('Y-m-d'))->toBe('2026-01-15')
+        ->and($teacher->teacher_code)->toStartWith('DOC-');
 });
