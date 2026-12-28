@@ -10,11 +10,13 @@ use App\Models\Setting\EducationalSettings\Grade;
 use App\Models\Setting\EducationalSettings\Nivel;
 use App\Models\Setting\EducationalSettings\Subject;
 use App\Models\Setting\Messaging\ChannelConfiguration;
+use App\Models\Setting\Messaging\TeacherAutoNotificationPreference;
 use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\StudentManagement\Academics\AcademicNotification;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Notifications\AcademicNotificationSent;
 use App\Services\AcademicYearService;
+use App\Services\Messaging\AutomaticNotificationService;
 use App\Services\Messaging\ChannelStatusService;
 use App\Services\Messaging\WaMeLinkService;
 use App\Services\TeacherManagement\NotificationStatsCache;
@@ -47,6 +49,11 @@ new #[Title('Administración de Notificaciones')] class extends Component
     public bool $showAttendanceModal = false;
     public ?int $editingNotificationId = null;
 
+    public ?int $autoTeacherId = null;
+    public bool $autoIsActive = true;
+    public string $autoFrequency = TeacherAutoNotificationPreference::DEFAULT_FREQUENCY;
+    public array $autoChannels = ['email', 'whatsapp', 'telegram'];
+
     public array $attendanceForm = [
         'parent_attended' => '',
         'attended_date' => null,
@@ -73,11 +80,20 @@ new #[Title('Administración de Notificaciones')] class extends Component
         'impresa' => 'zinc',
     ];
 
+    #[Locked]
+    public array $autoChannelLabels = [
+        'email' => 'Email',
+        'whatsapp' => 'WhatsApp',
+        'telegram' => 'Telegram',
+    ];
+
     public function mount(): void
     {
         $this->yearId = app(AcademicYearService::class)->getActiveYearId();
         $this->trimesters = $this->loadTrimesters();
         $this->selectedTrimesterId = $this->currentTrimesterId();
+        $this->autoTeacherId = Teacher::query()->orderBy('id')->value('id');
+        $this->loadAutoPreference();
     }
 
     protected function loadTrimesters(): array
@@ -431,6 +447,106 @@ new #[Title('Administración de Notificaciones')] class extends Component
         ]);
     }
 
+    #[Computed]
+    public function autoChannelStatuses(): array
+    {
+        $active = app(AutomaticNotificationService::class)->activeChannels();
+
+        return collect(array_keys($this->autoChannelLabels))
+            ->mapWithKeys(fn (string $channel): array => [$channel => in_array($channel, $active, true)])
+            ->all();
+    }
+
+    #[Computed]
+    public function autoTeachers(): array
+    {
+        $preferences = TeacherAutoNotificationPreference::query()->get()->keyBy('teacher_id');
+
+        return Teacher::query()
+            ->with('user:id,name,lastname')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Teacher $teacher): array => [
+                'id' => $teacher->id,
+                'name' => trim((string) ($teacher->user?->lastname ?? '').' '.(string) ($teacher->user?->name ?? '')).' ('.$teacher->teacher_code.')',
+                'is_active' => $preferences->get($teacher->id)?->is_active ?? true,
+                'frequency' => $preferences->get($teacher->id)?->frequency ?? TeacherAutoNotificationPreference::DEFAULT_FREQUENCY,
+                'last_sent_at' => $preferences->get($teacher->id)?->last_sent_at?->format('d/m/Y H:i'),
+            ])
+            ->all();
+    }
+
+    public function updatedAutoTeacherId(): void
+    {
+        $this->loadAutoPreference();
+    }
+
+    public function saveAutoPreference(): void
+    {
+        abort_unless(auth()->user()?->hasAnyRole(['ADMIN', 'SUPER-ADMIN']), 403);
+
+        $this->validate([
+            'autoTeacherId' => 'required|integer|exists:teachers,id',
+            'autoFrequency' => 'required|in:daily,weekly',
+            'autoChannels' => 'array',
+            'autoChannels.*' => 'in:email,whatsapp,telegram',
+        ]);
+
+        TeacherAutoNotificationPreference::query()->updateOrCreate(
+            ['teacher_id' => $this->autoTeacherId],
+            [
+                'is_active' => $this->autoIsActive,
+                'frequency' => $this->autoFrequency,
+                'channels' => array_values($this->autoChannels),
+            ],
+        );
+
+        unset($this->autoTeachers);
+
+        Flux::toast(variant: 'success', text: __('Configuración automática guardada.'));
+    }
+
+    public function toggleAutoTeacher(int $teacherId): void
+    {
+        abort_unless(auth()->user()?->hasAnyRole(['ADMIN', 'SUPER-ADMIN']), 403);
+
+        abort_unless(Teacher::query()->whereKey($teacherId)->exists(), 404);
+
+        $preference = TeacherAutoNotificationPreference::query()->where('teacher_id', $teacherId)->first();
+        $isActive = ! ($preference?->is_active ?? true);
+
+        TeacherAutoNotificationPreference::query()->updateOrCreate(
+            ['teacher_id' => $teacherId],
+            [
+                'is_active' => $isActive,
+                'frequency' => $preference?->frequency ?? TeacherAutoNotificationPreference::DEFAULT_FREQUENCY,
+                'channels' => $preference?->channels,
+            ],
+        );
+
+        if ($this->autoTeacherId === $teacherId) {
+            $this->loadAutoPreference();
+        }
+
+        unset($this->autoTeachers);
+
+        Flux::toast(
+            variant: 'success',
+            text: $isActive ? __('Notificaciones automáticas activadas.') : __('Notificaciones automáticas desactivadas.'),
+        );
+    }
+
+    private function loadAutoPreference(): void
+    {
+        $preference = $this->autoTeacherId !== null
+            ? TeacherAutoNotificationPreference::query()->where('teacher_id', $this->autoTeacherId)->first()
+            : null;
+
+        $this->autoIsActive = $preference?->is_active ?? true;
+        $this->autoFrequency = $preference?->frequency ?? TeacherAutoNotificationPreference::DEFAULT_FREQUENCY;
+        $this->autoChannels = $preference?->channels ?? ['email', 'whatsapp', 'telegram'];
+    }
+
     public function resendNotification(int $id): void
     {
         $notification = AcademicNotification::with(['channels', 'student.representatives.user', 'teacher.user'])->findOrFail($id);
@@ -747,6 +863,80 @@ new #[Title('Administración de Notificaciones')] class extends Component
                 {{ ucfirst($statusChannel) }} · {{ $status['api_available'] ? __('API activa') : ($status['manual_available'] ? __('Envío manual') : __('No disponible')) }}
             </span>
         @endforeach
+    </div>
+
+    {{-- Notificaciones automáticas por docente --}}
+    <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 p-5 mb-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <flux:heading size="md">{{ __('Notificaciones automáticas a representantes') }}</flux:heading>
+                <flux:text variant="subtle" class="mt-0.5">{{ __('Resumen automático de bajo rendimiento y actividades pendientes. Activo semanal por defecto; solo se envía por canales habilitados.') }}</flux:text>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+                @foreach($this->autoChannelStatuses as $channel => $available)
+                    <span class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs {{ $available ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300' : 'border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-400' }}">
+                        <span class="size-1.5 rounded-full {{ $available ? 'bg-emerald-500' : 'bg-zinc-400' }}"></span>
+                        {{ $this->autoChannelLabels[$channel] }} · {{ $available ? __('Activo') : __('Inactivo') }}
+                    </span>
+                @endforeach
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+            <flux:field>
+                <flux:label>{{ __('Docente') }}</flux:label>
+                <flux:select wire:model.live="autoTeacherId">
+                    @foreach($this->autoTeachers as $teacher)
+                        <flux:select.option value="{{ $teacher['id'] }}">{{ $teacher['name'] }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </flux:field>
+
+            <flux:field>
+                <flux:label>{{ __('Frecuencia') }}</flux:label>
+                <flux:select wire:model="autoFrequency">
+                    <flux:select.option value="weekly">{{ __('Semanal') }}</flux:select.option>
+                    <flux:select.option value="daily">{{ __('Diaria') }}</flux:select.option>
+                </flux:select>
+            </flux:field>
+
+            <div class="space-y-2">
+                <flux:label>{{ __('Canales') }}</flux:label>
+                <div class="flex flex-wrap gap-4">
+                    @foreach($this->autoChannelStatuses as $channel => $available)
+                        <label class="flex items-center gap-2 text-sm {{ $available ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed' }}" title="{{ $available ? __('Canal habilitado') : __('Habilite el canal y sus credenciales en Ajustes de mensajería') }}">
+                            <flux:checkbox wire:model="autoChannels" value="{{ $channel }}" :disabled="! $available" />
+                            <span>{{ $this->autoChannelLabels[$channel] }}</span>
+                        </label>
+                    @endforeach
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <flux:switch wire:model="autoIsActive" :label="__('Envío automático activo')" />
+                <flux:button variant="primary" size="sm" wire:click="saveAutoPreference">{{ __('Guardar') }}</flux:button>
+            </div>
+        </div>
+
+        <div class="border-t border-zinc-200 dark:border-zinc-700 pt-3">
+            <div class="text-xs font-medium text-zinc-500 mb-2">{{ __('Estado por docente') }}</div>
+            <div class="flex flex-wrap gap-2">
+                @foreach($this->autoTeachers as $teacher)
+                    <div class="inline-flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-700 px-2.5 py-1 text-xs">
+                        <span class="font-medium">{{ $teacher['name'] }}</span>
+                        <span class="text-zinc-500">{{ $teacher['frequency'] === 'daily' ? __('Diaria') : __('Semanal') }}</span>
+                        @if($teacher['last_sent_at'])
+                            <span class="text-zinc-400">&middot; {{ $teacher['last_sent_at'] }}</span>
+                        @endif
+                        <flux:button
+                            size="xs"
+                            :variant="$teacher['is_active'] ? 'primary' : 'ghost'"
+                            wire:click="toggleAutoTeacher({{ $teacher['id'] }})"
+                        >{{ $teacher['is_active'] ? __('Activo') : __('Inactivo') }}</flux:button>
+                    </div>
+                @endforeach
+            </div>
+        </div>
     </div>
 
     {{-- Resumen --}}

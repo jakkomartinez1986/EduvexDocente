@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Jobs\CleanupExpiredTokens;
 use App\Jobs\QueueHeartbeat;
 use App\Jobs\RebuildAttendanceSummaries;
+use App\Jobs\SendAutomaticTeacherNotifications;
 use App\Support\Api\ApiResponse;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\Middleware\Authenticate;
@@ -49,6 +50,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Higiene diaria: elimina los tokens de Sanctum ya expirados.
         $schedule->job(new CleanupExpiredTokens)->daily();
+
+        // Resumen automático para representantes (bajo rendimiento y tareas pendientes),
+        // con frecuencia diaria o semanal configurable por docente.
+        $schedule->job(new SendAutomaticTeacherNotifications)->dailyAt('07:00');
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
