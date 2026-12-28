@@ -18,4 +18,5 @@ foreach (glob($webDir.'/*/*.php') as $routeFile) {
 Route::middleware('throttle:20,1')->group(function (): void {
     Route::livewire('intake/student/{token}', 'pages::public.intake.student')->name('public.intake.student');
     Route::livewire('intake/representative/{token}', 'pages::public.intake.representative')->name('public.intake.representative');
+    Route::livewire('intake/teacher/{token}', 'pages::public.intake.teacher')->name('public.intake.teacher');
 });

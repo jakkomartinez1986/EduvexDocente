@@ -6,6 +6,7 @@ use App\Models\Identity\Intake\StudentIntakeLink;
 use App\Models\Identity\Intake\StudentIntakeSubmission;
 use App\Models\Identity\Users\Representative;
 use App\Models\Identity\Users\Student;
+use App\Models\Identity\Users\Teacher;
 use App\Models\Management\Enrollments\StudentEnrollment;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\User;
@@ -185,6 +186,46 @@ class StudentIntakeService
         return $submission;
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    public function submitTeacher(StudentIntakeLink $link, array $input, ?string $ip = null): StudentIntakeSubmission
+    {
+        $this->assertLinkUsable($link);
+        $this->assertLinkType($link, 'teacher');
+
+        $payload = $this->normalizeTeacherPayload($input);
+        $this->validateTeacherPayload($payload, $link);
+
+        $user = User::query()->where('dni', $payload['dni'])->first();
+        $teacher = $user ? Teacher::query()->where('user_id', $user->id)->first() : null;
+        $action = $teacher ? 'update' : 'create';
+        $diff = $teacher ? $this->teacherDiff($teacher, $payload) : null;
+
+        $submission = StudentIntakeSubmission::create([
+            'student_intake_link_id' => $link->id,
+            'grade_id' => $link->grade_id,
+            'year_id' => $link->year_id,
+            'type' => 'teacher',
+            'status' => 'pending',
+            'action' => $action,
+            'teacher_dni' => $payload['dni'],
+            'matched_teacher_id' => $teacher?->id,
+            'matched_teacher_user_id' => $user?->id,
+            'payload' => $payload,
+            'diff' => $diff,
+            'consent_accepted' => true,
+            'consent_version' => (string) ($input['consent_version'] ?? 'v1'),
+            'consent_accepted_at' => now(),
+            'consent_ip' => $ip,
+        ]);
+
+        $link->increment('uses_count');
+        $link->forceFill(['last_used_at' => now()])->save();
+
+        return $submission;
+    }
+
     public function approve(StudentIntakeSubmission $submission, int $reviewerId, ?string $notes = null): StudentIntakeSubmission
     {
         if (! $submission->isPending()) {
@@ -197,9 +238,12 @@ class StudentIntakeService
                 return $locked;
             }
 
-            $applied = $locked->type === 'student'
-                ? $this->applyStudentSubmission($locked)
-                : $this->applyRepresentativeSubmission($locked);
+            $applied = match ($locked->type) {
+                'student' => $this->applyStudentSubmission($locked),
+                'representative' => $this->applyRepresentativeSubmission($locked),
+                'teacher' => $this->applyTeacherSubmission($locked),
+                default => throw ValidationException::withMessages(['type' => 'Tipo de ficha no soportado.']),
+            };
 
             $locked->forceFill([
                 'status' => 'approved',
@@ -211,6 +255,8 @@ class StudentIntakeService
                 'matched_student_user_id' => $locked->matched_student_user_id,
                 'matched_representative_id' => $locked->matched_representative_id,
                 'matched_representative_user_id' => $locked->matched_representative_user_id,
+                'matched_teacher_id' => $locked->matched_teacher_id,
+                'matched_teacher_user_id' => $locked->matched_teacher_user_id,
             ])->save();
 
             return $locked->fresh();
@@ -377,6 +423,88 @@ class StudentIntakeService
         return $applied;
     }
 
+    private function applyTeacherSubmission(StudentIntakeSubmission $submission): string
+    {
+        $payload = $submission->payload;
+        $user = $submission->matched_teacher_user_id
+            ? User::query()->find($submission->matched_teacher_user_id)
+            : User::query()->where('dni', $payload['dni'])->first();
+
+        if ($user) {
+            $this->assertUserNotConflicting($user, $payload['dni']);
+            $user->fill([
+                'name' => $payload['name'],
+                'lastname' => $payload['lastname'],
+                'email' => $payload['email'] ?: $user->email,
+                'phone' => $payload['phone'] ?: null,
+                'cellphone' => $payload['cellphone'] ?: null,
+                'address' => $payload['address'] ?: null,
+            ]);
+            if (! $user->dni) {
+                $user->dni = $payload['dni'];
+            }
+            $user->save();
+            $applied = 'updated';
+        } else {
+            $user = User::create([
+                'name' => $payload['name'],
+                'lastname' => $payload['lastname'],
+                'dni' => $payload['dni'],
+                'email' => $payload['email'] ?: $this->provisionalEmail($payload['name'], $payload['lastname'], $payload['dni'], 'docente'),
+                'phone' => $payload['phone'] ?: null,
+                'cellphone' => $payload['cellphone'] ?: null,
+                'address' => $payload['address'] ?: null,
+                'password' => UserPasswordResetService::defaultPasswordFor($payload['dni']),
+                'status' => 1,
+                'must_change_password' => true,
+            ]);
+            $applied = 'created';
+        }
+
+        if (! $user->hasRole('DOCENTE')) {
+            $user->assignRole('DOCENTE');
+        }
+
+        $teacher = Teacher::query()->where('user_id', $user->id)->first();
+        $data = [
+            'specialization' => $payload['specialization'] ?: null,
+            'title' => $payload['title'] ?: null,
+            'education_level' => $payload['education_level'] ?: null,
+            'hire_date' => $payload['hire_date'] ?: null,
+        ];
+
+        if ($teacher) {
+            $teacher->update($data);
+            $applied = 'updated';
+        } else {
+            $teacher = Teacher::create($data + [
+                'user_id' => $user->id,
+                'teacher_code' => $this->nextTeacherCode(),
+            ]);
+            if ($applied !== 'updated') {
+                $applied = 'created';
+            }
+        }
+
+        $submission->matched_teacher_id = $teacher->id;
+        $submission->matched_teacher_user_id = $user->id;
+
+        return $applied;
+    }
+
+    private function nextTeacherCode(): string
+    {
+        $last = Teacher::query()->orderByDesc('id')->first();
+        $number = $last ? $last->id + 1 : 1;
+
+        do {
+            $code = 'DOC-'.str_pad((string) $number, 4, '0', STR_PAD_LEFT);
+            $number++;
+        } while (Teacher::query()->where('teacher_code', $code)->exists());
+
+        return $code;
+    }
+
     private function upsertEnrollment(int $studentId, int $gradeId, int $yearId): void
     {
         $year = ScolarYear::query()->find($yearId);
@@ -482,6 +610,27 @@ class StudentIntakeService
         ];
     }
 
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private function normalizeTeacherPayload(array $input): array
+    {
+        return [
+            'name' => trim((string) ($input['name'] ?? '')),
+            'lastname' => trim((string) ($input['lastname'] ?? '')),
+            'dni' => trim((string) ($input['dni'] ?? '')),
+            'email' => trim((string) ($input['email'] ?? '')),
+            'phone' => preg_replace('/[^0-9+]/', '', (string) ($input['phone'] ?? '')),
+            'cellphone' => preg_replace('/[^0-9+]/', '', (string) ($input['cellphone'] ?? '')),
+            'address' => trim((string) ($input['address'] ?? '')),
+            'specialization' => trim((string) ($input['specialization'] ?? '')),
+            'title' => trim((string) ($input['title'] ?? '')),
+            'education_level' => trim((string) ($input['education_level'] ?? '')),
+            'hire_date' => $this->normalizeDate((string) ($input['hire_date'] ?? '')),
+        ];
+    }
+
     private function normalizeDate(string $value): string
     {
         $value = trim($value);
@@ -571,6 +720,35 @@ class StudentIntakeService
         ])->validate();
     }
 
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function validateTeacherPayload(array $payload, StudentIntakeLink $link): void
+    {
+        $existingUserId = $this->existingUserIdForDni($payload['dni']);
+
+        $rules = [
+            'name' => ['required', 'string', 'max:255'],
+            'lastname' => ['required', 'string', 'max:255'],
+            'dni' => ['required', 'string', 'max:20', new FlexibleDni, Rule::unique('users', 'dni')->ignore($existingUserId)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($existingUserId)],
+            'phone' => ['nullable', 'string', 'max:20', new EcuadorianPhone],
+            'cellphone' => ['required', 'string', 'max:20', new EcuadorianPhone(requireMobile: true)],
+            'address' => ['nullable', 'string', 'max:500'],
+            'specialization' => ['nullable', 'string', 'max:255'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'education_level' => ['nullable', 'string', 'max:255'],
+            'hire_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'consent_accepted' => ['accepted'],
+        ];
+
+        validator($payload + ['consent_accepted' => true], $rules, [
+            'dni.required' => 'DNI es obligatorio',
+            'email.required' => 'Correo es obligatorio',
+            'cellphone.required' => 'Celular es obligatorio',
+        ])->validate();
+    }
+
     private function existingUserIdForDni(string $dni): ?int
     {
         if ($dni === '') {
@@ -637,6 +815,38 @@ class StudentIntakeService
             'relationship' => $representative->relationship,
             'occupation' => $representative->occupation,
             'work_phone' => $representative->work_phone,
+        ];
+
+        $diff = [];
+        foreach ($fields as $key => $current) {
+            $new = $payload[$key] ?? null;
+            if ((string) ($current ?? '') !== (string) ($new ?? '')) {
+                $diff[$key] = ['from' => $current, 'to' => $new];
+            }
+        }
+
+        return $diff;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, array{from:mixed,to:mixed}>
+     */
+    private function teacherDiff(Teacher $teacher, array $payload): array
+    {
+        $teacher->loadMissing('user');
+        $user = $teacher->user;
+        $fields = [
+            'name' => $user?->name,
+            'lastname' => $user?->lastname,
+            'email' => $user?->email,
+            'phone' => $user?->phone,
+            'cellphone' => $user?->cellphone,
+            'address' => $user?->address,
+            'specialization' => $teacher->specialization,
+            'title' => $teacher->title,
+            'education_level' => $teacher->education_level,
+            'hire_date' => optional($teacher->hire_date)->format('Y-m-d'),
         ];
 
         $diff = [];
