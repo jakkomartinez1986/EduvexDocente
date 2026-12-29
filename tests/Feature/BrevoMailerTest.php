@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Mail\Transport\BrevoApiTransport;
 use App\Services\Messaging\EmailSender;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
@@ -82,6 +83,7 @@ test('envio por brevo incluye el archivo adjunto en base64', function () {
     ]);
 
     $pdfPath = storage_path('app/public/whatsapp-pdfs/test-brevo.pdf');
+    File::ensureDirectoryExists(dirname($pdfPath));
     file_put_contents($pdfPath, '%PDF-1.4 brevo');
 
     try {
