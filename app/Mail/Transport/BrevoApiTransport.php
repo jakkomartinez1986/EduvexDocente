@@ -11,7 +11,6 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
-use Symfony\Component\Mime\Part\DataPart;
 
 class BrevoApiTransport extends AbstractTransport
 {
@@ -55,16 +54,12 @@ class BrevoApiTransport extends AbstractTransport
         }
 
         if ($textContent === null && $htmlContent === null) {
-            $payload['textContent'] = $email->getBody()?->toString() ?? '';
+            $payload['textContent'] = $email->getBody()->toString();
         }
 
         $attachments = [];
 
         foreach ($email->getAttachments() as $attachment) {
-            if (! $attachment instanceof DataPart) {
-                continue;
-            }
-
             $attachments[] = [
                 'name' => $attachment->getFilename() ?? 'adjunto',
                 'content' => base64_encode((string) $attachment->getBody()),
