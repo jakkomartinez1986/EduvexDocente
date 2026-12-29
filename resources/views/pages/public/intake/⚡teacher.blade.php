@@ -25,6 +25,31 @@ new #[Layout('layouts.auth', ['wide' => true])] #[Title('Ficha de docente')] cla
     public string $hire_date = '';
     public bool $consent_accepted = false;
 
+    public array $educationLevels = ['SUPERIOR', 'POSGRADO', 'DOCTORADO'];
+    public array $specializationSuggestions = [
+        'MATEMÁTICA',
+        'FÍSICA',
+        'QUÍMICA',
+        'BIOLOGÍA',
+        'LENGUA Y LITERATURA',
+        'HISTORIA Y GEOGRAFÍA',
+        'INFORMÁTICA',
+        'INGLÉS',
+        'EDUCACIÓN FÍSICA',
+        'ACOMPAÑAMIENTO INTEGRAL EN EL AULA',
+    ];
+    public array $professionalTitleSuggestions = [
+        'LICENCIADO EN CIENCIAS DE LA EDUCACIÓN',
+        'LICENCIADO EN MATEMÁTICA',
+        'LICENCIADO EN FÍSICA',
+        'LICENCIADO EN QUÍMICA',
+        'LICENCIADO EN LENGUA Y LITERATURA',
+        'MÁSTER EN EDUCACIÓN Y CIENCIAS',
+        'MÁSTER EN GESTIÓN EDUCATIVA',
+        'DOCTOR EN CIENCIAS DE LA EDUCACIÓN',
+        'DOCTOR EN CIENCIAS',
+    ];
+
     public function mount(string $token, StudentIntakeService $service): void
     {
         $this->token = $token;
@@ -41,8 +66,17 @@ new #[Layout('layouts.auth', ['wide' => true])] #[Title('Ficha de docente')] cla
         }
 
         $this->validate([
+            'specialization' => ['required', 'string', 'max:255'],
+            'title' => ['required', 'string', 'max:255'],
+            'education_level' => ['required', 'string', 'in:SUPERIOR,POSGRADO,DOCTORADO'],
             'consent_accepted' => ['accepted'],
-        ], ['consent_accepted.accepted' => 'Debe aceptar el consentimiento para continuar.']);
+        ], [
+            'specialization.required' => 'La especialización es obligatoria.',
+            'title.required' => 'El título profesional es obligatorio.',
+            'education_level.required' => 'El nivel de educación es obligatorio.',
+            'education_level.in' => 'El nivel de educación debe ser SUPERIOR, POSGRADO o DOCTORADO.',
+            'consent_accepted.accepted' => 'Debe aceptar el consentimiento para continuar.',
+        ]);
 
         try {
             $service->submitTeacher($this->link->fresh(), [
@@ -90,7 +124,9 @@ new #[Layout('layouts.auth', ['wide' => true])] #[Title('Ficha de docente')] cla
     @elseif ($submitted)
         <flux:callout variant="success" icon="check-circle">
             <flux:callout.heading>Ficha enviada</flux:callout.heading>
-            <flux:callout.text>Su información fue recibida y quedará pendiente de revisión.</flux:callout.text>
+            <flux:callout.text>
+                Su información fue recibida y quedará pendiente de revisión. Una vez aprobada, podrá ingresar con su número de cédula como usuario y la contraseña temporal formada por su cédula + passsword; al iniciar sesión deberá cambiarla.
+            </flux:callout.text>
         </flux:callout>
     @else
         <form wire:submit="submit" class="space-y-6">
@@ -110,11 +146,39 @@ new #[Layout('layouts.auth', ['wide' => true])] #[Title('Ficha de docente')] cla
             <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 space-y-4">
                 <flux:heading size="lg">Datos profesionales</flux:heading>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <flux:input wire:model="specialization" label="Especialización (opcional)" />
-                    <flux:input wire:model="title" label="Título profesional (opcional)" />
-                    <flux:input wire:model="education_level" label="Nivel de educación (opcional)" />
+                    <flux:input
+                        wire:model="specialization"
+                        label="Especialización"
+                        placeholder="Ej.: MATEMÁTICA, FÍSICA, QUÍMICA..."
+                        description="Ejemplos: MATEMÁTICA, FÍSICA, QUÍMICA, BIOLOGÍA, INFORMÁTICA"
+                        list="teacher-specializations"
+                        required
+                    />
+                    <flux:input
+                        wire:model="title"
+                        label="Título profesional"
+                        placeholder="Ej.: LICENCIADO EN CIENCIAS DE LA EDUCACIÓN"
+                        description="Ejemplos: LICENCIADO EN CIENCIAS DE LA EDUCACIÓN, MÁSTER EN EDUCACIÓN Y CIENCIAS, DOCTOR EN CIENCIAS DE LA EDUCACIÓN"
+                        list="teacher-professional-titles"
+                        required
+                    />
+                    <flux:select wire:model="education_level" label="Nivel de educación" placeholder="Seleccione..." required>
+                        @foreach ($educationLevels as $level)
+                            <flux:select.option value="{{ $level }}">{{ $level }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
                     <flux:input wire:model="hire_date" type="date" label="Fecha de contratación (opcional)" />
                 </div>
+                <datalist id="teacher-specializations">
+                    @foreach ($specializationSuggestions as $suggestion)
+                        <option value="{{ $suggestion }}"></option>
+                    @endforeach
+                </datalist>
+                <datalist id="teacher-professional-titles">
+                    @foreach ($professionalTitleSuggestions as $suggestion)
+                        <option value="{{ $suggestion }}"></option>
+                    @endforeach
+                </datalist>
             </div>
 
             <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 p-6 space-y-3">

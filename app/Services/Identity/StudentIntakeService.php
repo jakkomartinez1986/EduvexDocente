@@ -735,9 +735,9 @@ class StudentIntakeService
             'phone' => ['nullable', 'string', 'max:20', new EcuadorianPhone],
             'cellphone' => ['required', 'string', 'max:20', new EcuadorianPhone(requireMobile: true)],
             'address' => ['nullable', 'string', 'max:500'],
-            'specialization' => ['nullable', 'string', 'max:255'],
-            'title' => ['nullable', 'string', 'max:255'],
-            'education_level' => ['nullable', 'string', 'max:255'],
+            'specialization' => ['required', 'string', 'max:255'],
+            'title' => ['required', 'string', 'max:255'],
+            'education_level' => ['required', 'string', Rule::in(['SUPERIOR', 'POSGRADO', 'DOCTORADO'])],
             'hire_date' => ['nullable', 'date', 'before_or_equal:today'],
             'consent_accepted' => ['accepted'],
         ];
@@ -746,6 +746,10 @@ class StudentIntakeService
             'dni.required' => 'DNI es obligatorio',
             'email.required' => 'Correo es obligatorio',
             'cellphone.required' => 'Celular es obligatorio',
+            'specialization.required' => 'La especialización es obligatoria',
+            'title.required' => 'El título profesional es obligatorio',
+            'education_level.required' => 'El nivel de educación es obligatorio',
+            'education_level.in' => 'El nivel de educación debe ser SUPERIOR, POSGRADO o DOCTORADO',
         ])->validate();
     }
 

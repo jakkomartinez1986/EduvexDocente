@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__.'/IncidentsBookTest.php';
+
 use App\Models\StudentManagement\Academics\AcademicNotification;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -185,6 +187,7 @@ test('intervenir evidenciar e informar muestran registros del curso aunque los c
         'grade_id' => $ctx['gradeId'],
         'teacher_id' => $otherTeacherId,
         'year_id' => $ctx['yearId'],
+        'trimester_id' => $ctx['periodId'],
         'date' => $now->toDateString(),
         'commitments' => 'Compromiso de prueba generado por otro docente',
         'status' => 'draft',
@@ -200,8 +203,9 @@ test('intervenir evidenciar e informar muestran registros del curso aunque los c
         'grade_id' => $ctx['gradeId'],
         'teacher_id' => $otherTeacherId,
         'year_id' => $ctx['yearId'],
+        'trimester_id' => $ctx['periodId'],
         'date' => $now->toDateString(),
-        'conclusion' => 'Conclusión de prueba generada por otro docente',
+        'conclusion' => 'Conclusión de prueba generado por otro docente',
         'status' => 'draft',
         'created_at' => $now,
         'updated_at' => $now,
@@ -375,4 +379,73 @@ test('el mensaje de inasistencia incluye el dia y las asignaturas y preseleccion
         Carbon::setLocale($previousLocale);
         Carbon::setTestNow();
     }
+});
+
+test('la columna de representante y el filtro por trimestre se aplican en incidencias de tutoria', function () {
+    $ctx = seedIncidentsSchoolContext();
+    $tutorUser = seedIncidentsTeacher();
+    $this->actingAs($tutorUser);
+    seedTutorAssignment($ctx);
+
+    $studentId = seedIncidentsStudent('TUT-TRIM-1');
+    enrollIncidentsStudent($studentId, $ctx);
+
+    $repUser = User::factory()->create([
+        'name' => 'Ana',
+        'lastname' => 'Rojas',
+        'cellphone' => '0987654321',
+    ]);
+    DB::table('representatives')->insert([
+        'user_id' => $repUser->id,
+        'student_id' => $studentId,
+        'relationship' => 'Madre',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $teacherId = DB::table('teachers')->where('user_id', $tutorUser->id)->value('id');
+    $otherPeriodId = DB::table('academic_periods')->insertGetId([
+        'year_id' => $ctx['yearId'],
+        'trimester_name' => 'Trimestre II',
+        'start_date' => now()->copy()->addDays(61)->toDateString(),
+        'end_date' => now()->copy()->addDays(120)->toDateString(),
+        'status' => 1,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    seedAcademicNotification($studentId, $teacherId, $ctx);
+    DB::table('academic_notifications')->insert([
+        'code' => 'NOT-T2-'.uniqid(),
+        'notification_number' => 2,
+        'type' => 'academico',
+        'channel' => 'sistema',
+        'student_id' => $studentId,
+        'grade_id' => $ctx['gradeId'],
+        'subject_id' => $ctx['subjectId'],
+        'teacher_id' => $teacherId,
+        'year_id' => $ctx['yearId'],
+        'trimester_id' => $otherPeriodId,
+        'message' => 'Notificación de prueba T2',
+        'generated_date' => now()->toDateString(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $response = $this->get('/system/teacher/tutor-incidents')->assertOk();
+    $html = $response->getContent();
+
+    $instance = resolveCompiledTutorIncidentsClass();
+    $instance->mount();
+
+    expect($html)->toContain('Representante')
+        ->and($html)->toContain('ROJAS ANA')
+        ->and($html)->toContain('0987654321')
+        ->and($instance->filterTrimesterId)->toBe($ctx['periodId'])
+        ->and($instance->detectStudents->first()->incidentCount)->toBe(1);
+
+    $instance->filterTrimesterId = null;
+    unset($instance->detectStudents);
+
+    expect($instance->detectStudents->first()->incidentCount)->toBe(2);
 });

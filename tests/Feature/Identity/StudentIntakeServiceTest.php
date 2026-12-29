@@ -264,7 +264,7 @@ it('creates a pending teacher submission and approves it creating user teacher w
         'address' => 'Quito',
         'specialization' => 'Informática',
         'title' => 'Ingeniera',
-        'education_level' => 'Tercer nivel',
+        'education_level' => 'SUPERIOR',
         'hire_date' => '2026-01-15',
         'consent_version' => 'v1',
     ], '127.0.0.1');
@@ -284,9 +284,9 @@ it('creates a pending teacher submission and approves it creating user teacher w
         ->and($user->must_change_password)->toBeTrue();
 
     $teacher = Teacher::query()->where('user_id', $user->id)->firstOrFail();
-    expect($teacher->specialization)->toBe('Informática')
-        ->and($teacher->title)->toBe('Ingeniera')
-        ->and($teacher->education_level)->toBe('Tercer nivel')
+    expect($teacher->specialization)->toBe('INFORMÁTICA')
+        ->and($teacher->title)->toBe('INGENIERA')
+        ->and($teacher->education_level)->toBe('SUPERIOR')
         ->and($teacher->hire_date?->format('Y-m-d'))->toBe('2026-01-15')
         ->and($teacher->teacher_code)->toStartWith('DOC-');
 });

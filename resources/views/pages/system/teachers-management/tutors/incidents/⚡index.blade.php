@@ -175,6 +175,8 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                 ->toArray();
         }
 
+        $this->filterTrimesterId = $this->getCurrentTrimesterId();
+
         if ($this->tutorGrade) {
             $this->modalStudents = Student::whereIn('id', $this->tutorStudentIds)
                 ->with('user')
@@ -234,9 +236,6 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
 
         if ($category === 'asistencia') {
             $this->tab = 'asistencia_list';
-            if (! $this->filterTrimesterId) {
-                $this->filterTrimesterId = $this->getCurrentTrimesterId();
-            }
         } else {
             $this->tab = 'detectar';
         }
@@ -519,7 +518,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
             'subject_id' => null,
             'teacher_id' => $teacher?->id,
             'year_id' => $yearId,
-            'trimester_id' => $this->trimesters[0]['id'] ?? null,
+            'trimester_id' => $this->filterTrimesterId ?? $this->getCurrentTrimesterId(),
             'message' => $this->notifForm['message'],
             'motives' => $this->notifForm['motives'],
             'observation' => $this->notifForm['observation'],
@@ -926,6 +925,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
         $notifCounts = AcademicNotification::whereIn('student_id', $this->tutorStudentIds)
             ->where('type', $notifType)
             ->where('year_id', $this->yearId)
+            ->when($this->filterTrimesterId, fn ($q) => $q->where('trimester_id', $this->filterTrimesterId))
             ->selectRaw('student_id, count(*) as total')
             ->groupBy('student_id')
             ->pluck('total', 'student_id');
@@ -933,6 +933,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
         $lastNotifIds = AcademicNotification::whereIn('student_id', $this->tutorStudentIds)
             ->where('type', $notifType)
             ->where('year_id', $this->yearId)
+            ->when($this->filterTrimesterId, fn ($q) => $q->where('trimester_id', $this->filterTrimesterId))
             ->selectRaw('max(id) as last_id')
             ->groupBy('student_id')
             ->pluck('last_id');
@@ -947,6 +948,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                 ->where('year_id', $this->yearId)
                 ->where('status', 'not_submitted')
                 ->where('due_date', '<=', now()->toDateString())
+                ->when($this->filterTrimesterId, fn ($q) => $q->where('trimester_id', $this->filterTrimesterId))
                 ->selectRaw('student_id, count(*) as total')
                 ->groupBy('student_id')
                 ->pluck('total', 'student_id');
@@ -971,11 +973,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
             return collect();
         }
 
-        $periodId = $this->filterTrimesterId ?? $this->getCurrentTrimesterId();
-        $period = $periodId ? AcademicPeriod::find($periodId) : null;
-        if (! $period) {
-            return collect();
-        }
+        $period = $this->filterTrimesterId ? AcademicPeriod::find($this->filterTrimesterId) : null;
 
         $students = Student::whereIn('id', $this->tutorStudentIds)
             ->with(['user', 'representatives.user'])
@@ -986,7 +984,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
         $absences = Attendance::whereIn('student_id', $this->tutorStudentIds)
             ->where('year_id', $this->yearId)
             ->where('status', 'I')
-            ->whereBetween('date', [$period->start_date, $period->end_date])
+            ->when($period, fn ($q) => $q->whereBetween('date', [$period->start_date, $period->end_date]))
             ->with('classSchedule.subject')
             ->orderBy('date')
             ->get()
@@ -1022,7 +1020,9 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
 
     protected function registroScope($query)
     {
-        return $query->whereIn('student_id', $this->tutorStudentIds);
+        return $query
+            ->whereIn('student_id', $this->tutorStudentIds)
+            ->when($this->filterTrimesterId, fn ($q) => $q->where('trimester_id', $this->filterTrimesterId));
     }
 
     protected function currentRegistroType(): string
@@ -1212,13 +1212,17 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                         <thead>
                             <tr class="border-b border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50">
                                 <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400 w-1/3">{{ __('Estudiante') }}</th>
+                                <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Representante') }}</th>
                                 <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Inasistencias') }} <span class="font-normal">({{ $this->attendanceSubTab === 'hoy' ? __('hoy') : __('semana') }})</span></th>
                                 <th class="px-4 py-3 text-right font-medium text-zinc-600 dark:text-zinc-400">{{ __('Acciones') }}</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                             @forelse($this->attendanceRows as $item)
-                                @php $counts = $this->attendanceSubTab === 'hoy' ? $item->todayCounts : $item->weekCounts; @endphp
+                                @php
+                                    $counts = $this->attendanceSubTab === 'hoy' ? $item->todayCounts : $item->weekCounts;
+                                    $representative = $item->student?->representatives->first()?->user;
+                                @endphp
                                 <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition align-top">
                                     <td class="px-4 py-3">
                                         <div class="flex items-center gap-3">
@@ -1228,6 +1232,12 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                                                 <div class="text-xs text-zinc-500 font-mono">{{ $item->student?->student_code }}</div>
                                             </div>
                                         </div>
+                                    </td>
+                                    <td class="px-4 py-3">
+                                        <div class="text-sm text-zinc-800 dark:text-zinc-200">{{ $representative?->full_name ?? '-' }}</div>
+                                        @if($representative?->cellphone)
+                                            <div class="text-[11px] text-zinc-500">{{ $representative->cellphone }}</div>
+                                        @endif
                                     </td>
                                     <td class="px-4 py-3">
                                         @forelse($counts as $subjectName => $count)
@@ -1251,7 +1261,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="3" class="px-4 py-16 text-center">
+                                    <td colspan="4" class="px-4 py-16 text-center">
                                         <flux:icon.clipboard-document-check class="mx-auto mb-3 size-10 text-zinc-300 dark:text-zinc-600" />
                                         <flux:text variant="subtle" class="text-sm">{{ __('No hay estudiantes matriculados en su curso de tutoría.') }}</flux:text>
                                     </td>
@@ -1287,6 +1297,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                             <thead>
                                 <tr class="border-b border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50">
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Estudiante') }}</th>
+                                    <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Representante') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Curso') }}</th>
                                     @if($this->category === 'academicas')
                                         <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Deberes Pend.') }}</th>
@@ -1298,6 +1309,9 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                             </thead>
                             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                                 @forelse($this->detectStudents as $item)
+                                    @php
+                                        $representative = $item->student?->representatives->first()?->user;
+                                    @endphp
                                     <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">
                                         <td class="px-4 py-3">
                                             <div class="flex items-center gap-3">
@@ -1307,6 +1321,12 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                                                     <div class="text-xs text-zinc-500 font-mono">{{ $item->student?->student_code }}</div>
                                                 </div>
                                             </div>
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            <div class="text-sm text-zinc-800 dark:text-zinc-200">{{ $representative?->full_name ?? '-' }}</div>
+                                            @if($representative?->cellphone)
+                                                <div class="text-[11px] text-zinc-500">{{ $representative->cellphone }}</div>
+                                            @endif
                                         </td>
                                         <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">{{ $this->tutorGrade['name'] }}</td>
                                         @if($this->category === 'academicas')
@@ -1330,7 +1350,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="{{ $this->category === 'academicas' ? 6 : 5 }}" class="px-4 py-16 text-center">
+                                        <td colspan="{{ $this->category === 'academicas' ? 7 : 6 }}" class="px-4 py-16 text-center">
                                             <flux:icon.user-group class="mx-auto mb-3 size-10 text-zinc-300 dark:text-zinc-600" />
                                             <flux:text variant="subtle" class="text-sm">{{ __('No se encontraron estudiantes.') }}</flux:text>
                                         </td>

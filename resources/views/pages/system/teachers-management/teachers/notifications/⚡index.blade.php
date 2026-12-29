@@ -92,7 +92,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
         $this->yearId = app(AcademicYearService::class)->getActiveYearId();
         $this->trimesters = $this->loadTrimesters();
         $this->selectedTrimesterId = $this->currentTrimesterId();
-        $this->autoTeacherId = Teacher::query()->orderBy('id')->value('id');
+        $this->autoTeacherId = $this->currentTeacher?->id ?? Teacher::query()->orderBy('id')->value('id');
         $this->loadAutoPreference();
     }
 
@@ -457,25 +457,6 @@ new #[Title('Administración de Notificaciones')] class extends Component
             ->all();
     }
 
-    #[Computed]
-    public function autoTeachers(): array
-    {
-        $preferences = TeacherAutoNotificationPreference::query()->get()->keyBy('teacher_id');
-
-        return Teacher::query()
-            ->with('user:id,name,lastname')
-            ->orderBy('id')
-            ->get()
-            ->map(fn (Teacher $teacher): array => [
-                'id' => $teacher->id,
-                'name' => trim((string) ($teacher->user?->lastname ?? '').' '.(string) ($teacher->user?->name ?? '')).' ('.$teacher->teacher_code.')',
-                'is_active' => $preferences->get($teacher->id)?->is_active ?? true,
-                'frequency' => $preferences->get($teacher->id)?->frequency ?? TeacherAutoNotificationPreference::DEFAULT_FREQUENCY,
-                'last_sent_at' => $preferences->get($teacher->id)?->last_sent_at?->format('d/m/Y H:i'),
-            ])
-            ->all();
-    }
-
     public function updatedAutoTeacherId(): void
     {
         $this->loadAutoPreference();
@@ -501,8 +482,6 @@ new #[Title('Administración de Notificaciones')] class extends Component
             ],
         );
 
-        unset($this->autoTeachers);
-
         Flux::toast(variant: 'success', text: __('Configuración automática guardada.'));
     }
 
@@ -527,8 +506,6 @@ new #[Title('Administración de Notificaciones')] class extends Component
         if ($this->autoTeacherId === $teacherId) {
             $this->loadAutoPreference();
         }
-
-        unset($this->autoTeachers);
 
         Flux::toast(
             variant: 'success',
@@ -882,16 +859,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
             </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-            <flux:field>
-                <flux:label>{{ __('Docente') }}</flux:label>
-                <flux:select wire:model.live="autoTeacherId">
-                    @foreach($this->autoTeachers as $teacher)
-                        <flux:select.option value="{{ $teacher['id'] }}">{{ $teacher['name'] }}</flux:select.option>
-                    @endforeach
-                </flux:select>
-            </flux:field>
-
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
             <flux:field>
                 <flux:label>{{ __('Frecuencia') }}</flux:label>
                 <flux:select wire:model="autoFrequency">
@@ -915,26 +883,6 @@ new #[Title('Administración de Notificaciones')] class extends Component
             <div class="flex items-center gap-3">
                 <flux:switch wire:model="autoIsActive" :label="__('Envío automático activo')" />
                 <flux:button variant="primary" size="sm" wire:click="saveAutoPreference">{{ __('Guardar') }}</flux:button>
-            </div>
-        </div>
-
-        <div class="border-t border-zinc-200 dark:border-zinc-700 pt-3">
-            <div class="text-xs font-medium text-zinc-500 mb-2">{{ __('Estado por docente') }}</div>
-            <div class="flex flex-wrap gap-2">
-                @foreach($this->autoTeachers as $teacher)
-                    <div class="inline-flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-700 px-2.5 py-1 text-xs">
-                        <span class="font-medium">{{ $teacher['name'] }}</span>
-                        <span class="text-zinc-500">{{ $teacher['frequency'] === 'daily' ? __('Diaria') : __('Semanal') }}</span>
-                        @if($teacher['last_sent_at'])
-                            <span class="text-zinc-400">&middot; {{ $teacher['last_sent_at'] }}</span>
-                        @endif
-                        <flux:button
-                            size="xs"
-                            :variant="$teacher['is_active'] ? 'primary' : 'ghost'"
-                            wire:click="toggleAutoTeacher({{ $teacher['id'] }})"
-                        >{{ $teacher['is_active'] ? __('Activo') : __('Inactivo') }}</flux:button>
-                    </div>
-                @endforeach
             </div>
         </div>
     </div>
@@ -1019,7 +967,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
                                 </td>
                                 <td class="px-4 py-3 text-right">
                                     <div class="flex items-center justify-end gap-1">
-                                        <flux:button size="xs" variant="ghost" icon="printer" href="{{ route('admin.teacher.incidents.pdf.notification', $notification->id) }}" title="{{ __('Imprimir PDF') }}" />
+                                        <flux:button size="xs" variant="ghost" icon="printer" href="{{ route('admin.teacher.incidents.pdf.notification', $notification->id) }}" target="_blank" title="{{ __('Imprimir PDF') }}" />
                                         <flux:button size="xs" variant="ghost" icon="envelope" wire:click="sendChannel({{ $notification->id }}, 'email')" title="{{ __('Enviar por Email') }}" />
                                         <flux:button size="xs" variant="ghost" icon="bell" wire:click="sendChannel({{ $notification->id }}, 'sistema')" title="{{ __('Enviar por Sistema') }}" />
                                         <flux:button size="xs" variant="ghost" icon="chat-bubble-left" wire:click="sendChannel({{ $notification->id }}, 'whatsapp')" title="{{ __('Enviar por WhatsApp') }}" />

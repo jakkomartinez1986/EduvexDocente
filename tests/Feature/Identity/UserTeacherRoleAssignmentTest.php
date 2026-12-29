@@ -111,13 +111,39 @@ it('asigna DOCENTE al crear un docente desde el formulario web', function (): vo
         ->set('email', 'maria.perez.teacher@example.test')
         ->set('password', 'TestPassword123')
         ->set('password_confirmation', 'TestPassword123')
+        ->set('specialization', 'Matemática')
+        ->set('title', 'Licenciado en Ciencias de la Educación')
+        ->set('education_level', 'SUPERIOR')
         ->call('save')
-        ->assertHasNoErrors();
+        ->assertHasNoErrors()
+        ->assertSee('0500000013')
+        ->assertSee('TestPassword123');
 
     $user = User::query()->where('email', 'maria.perez.teacher@example.test')->firstOrFail();
 
     expect($user->hasRole('DOCENTE'))->toBeTrue()
-        ->and(Teacher::query()->where('user_id', $user->id)->exists())->toBeTrue();
+        ->and($user->must_change_password)->toBeTrue();
+
+    $teacher = Teacher::query()->where('user_id', $user->id)->firstOrFail();
+
+    expect($teacher->specialization)->toBe('MATEMÁTICA')
+        ->and($teacher->title)->toBe('LICENCIADO EN CIENCIAS DE LA EDUCACIÓN')
+        ->and($teacher->education_level)->toBe('SUPERIOR');
+});
+
+it('exige los datos profesionales al crear un docente', function (): void {
+    $admin = adminForTeacherRole();
+
+    Livewire::actingAs($admin)
+        ->test('pages::system.identity.teachers.create')
+        ->set('name', 'María')
+        ->set('lastname', 'Pérez')
+        ->set('dni', '0500000013')
+        ->set('email', 'maria.perez.teacher@example.test')
+        ->set('password', 'TestPassword123')
+        ->set('password_confirmation', 'TestPassword123')
+        ->call('save')
+        ->assertHasErrors(['specialization', 'title', 'education_level']);
 });
 
 it('no asigna el rol DOCENTE a un usuario sin perfil de docente', function (): void {
