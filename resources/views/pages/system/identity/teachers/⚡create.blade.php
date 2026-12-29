@@ -27,6 +27,32 @@ new #[Title('Crear Docente')] class extends Component {
     public ?string $education_level = null;
     public ?string $hire_date = null;
 
+    public ?array $savedCredentials = null;
+
+    public array $educationLevels = ['SUPERIOR', 'POSGRADO', 'DOCTORADO'];
+    public array $specializationSuggestions = [
+        'MATEMÁTICA',
+        'FÍSICA',
+        'QUÍMICA',
+        'BIOLOGÍA',
+        'LENGUA Y LITERATURA',
+        'HISTORIA Y GEOGRAFÍA',
+        'INFORMÁTICA',
+        'INGLÉS',
+        'EDUCACIÓN FÍSICA',
+    ];
+    public array $professionalTitleSuggestions = [
+        'LICENCIADO EN CIENCIAS DE LA EDUCACIÓN',
+        'LICENCIADO EN MATEMÁTICA',
+        'LICENCIADO EN FÍSICA',
+        'LICENCIADO EN QUÍMICA',
+        'LICENCIADO EN LENGUA Y LITERATURA',
+        'MÁSTER EN EDUCACIÓN Y CIENCIAS',
+        'MÁSTER EN GESTIÓN EDUCATIVA',
+        'DOCTOR EN CIENCIAS DE LA EDUCACIÓN',
+        'DOCTOR EN CIENCIAS',
+    ];
+
     protected function rules(): array
     {
         return [
@@ -39,9 +65,9 @@ new #[Title('Crear Docente')] class extends Component {
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'status' => ['required', 'integer', 'in:0,1'],
-            'specialization' => ['nullable', 'string', 'max:255'],
-            'title' => ['nullable', 'string', 'max:255'],
-            'education_level' => ['nullable', 'string', 'max:255'],
+            'specialization' => ['required', 'string', 'max:255'],
+            'title' => ['required', 'string', 'max:255'],
+            'education_level' => ['required', 'string', 'in:SUPERIOR,POSGRADO,DOCTORADO'],
             'hire_date' => ['nullable', 'date'],
         ];
     }
@@ -54,6 +80,9 @@ new #[Title('Crear Docente')] class extends Component {
             'dni' => 'DNI',
             'email' => 'email',
             'password' => 'contrasena',
+            'specialization' => 'especialización',
+            'title' => 'título profesional',
+            'education_level' => 'nivel de educación',
         ];
     }
 
@@ -85,9 +114,9 @@ new #[Title('Crear Docente')] class extends Component {
             Teacher::create([
                 'user_id' => $user->id,
                 'teacher_code' => $this->generateTeacherCode(),
-                'specialization' => $this->specialization,
-                'title' => $this->title,
-                'education_level' => $this->education_level,
+                'specialization' => mb_strtoupper(trim((string) $this->specialization)),
+                'title' => mb_strtoupper(trim((string) $this->title)),
+                'education_level' => mb_strtoupper(trim((string) $this->education_level)),
                 'hire_date' => $this->hire_date ?: null,
             ]);
 
@@ -98,8 +127,12 @@ new #[Title('Crear Docente')] class extends Component {
             $user->assignRole($teacherRole);
         });
 
-        Flux::toast(variant: 'success', text: __('Docente creado correctamente. El administrador debe activar la cuenta.'));
-        $this->redirect(route('system.identity.teachers.index'), navigate: true);
+        $this->savedCredentials = [
+            'dni' => $this->dni,
+            'password' => $this->password,
+        ];
+
+        Flux::toast(variant: 'success', text: __('Docente creado correctamente. Use las credenciales mostradas para ingresar y cambiar la contraseña.'));
     }
 }; ?>
 
@@ -121,6 +154,25 @@ new #[Title('Crear Docente')] class extends Component {
         <span>/</span>
         <span class="text-zinc-900 dark:text-zinc-100 font-medium">{{ __('Crear') }}</span>
     </nav>
+
+    @if ($savedCredentials)
+        <flux:callout variant="success" icon="check-circle" class="mb-6 max-w-3xl">
+            <flux:callout.heading>{{ __('Docente registrado correctamente') }}</flux:callout.heading>
+            <flux:callout.text>
+                <div class="space-y-2">
+                    <p>{{ __('Entregue estas credenciales al docente. Al iniciar sesión deberá cambiar la contraseña:') }}</p>
+                    <div class="rounded-lg bg-white dark:bg-zinc-900 p-3 font-mono text-sm space-y-1">
+                        <div><strong>{{ __('Usuario (número de cédula):') }}</strong> {{ $savedCredentials['dni'] }}</div>
+                        <div><strong>{{ __('Contraseña temporal:') }}</strong> {{ $savedCredentials['password'] }}</div>
+                    </div>
+                    <p class="text-xs">{{ __('Formato por defecto: número de cédula + passsword (ej.: 1721583092passsword).') }}</p>
+                    <flux:button href="{{ route('system.identity.teachers.index') }}" wire:navigate variant="primary" size="sm" class="mt-2">
+                        {{ __('Ir al listado de docentes') }}
+                    </flux:button>
+                </div>
+            </flux:callout.text>
+        </flux:callout>
+    @endif
 
     <form wire:submit="save" class="space-y-6 max-w-3xl">
         <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 p-6">
@@ -183,22 +235,49 @@ new #[Title('Crear Docente')] class extends Component {
             <flux:heading size="md" class="mb-4">{{ __('Informacion Docente') }}</flux:heading>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <flux:field>
-                    <flux:label>{{ __('Especializacion') }}</flux:label>
-                    <flux:input wire:model="specialization" placeholder="{{ __('Matematicas') }}" />
+                    <flux:label>{{ __('Especialización') }} *</flux:label>
+                    <flux:input
+                        wire:model="specialization"
+                        placeholder="Ej.: MATEMÁTICA, FÍSICA, QUÍMICA..."
+                        description="Ejemplos: MATEMÁTICA, FÍSICA, QUÍMICA, BIOLOGÍA, INFORMÁTICA"
+                        list="teacher-specializations"
+                    />
+                    @error('specialization') <flux:description class="text-red-500">{{ $message }}</flux:description> @enderror
                 </flux:field>
                 <flux:field>
-                    <flux:label>{{ __('Titulo') }}</flux:label>
-                    <flux:input wire:model="title" placeholder="{{ __('Licenciado en...') }}" />
+                    <flux:label>{{ __('Título Profesional') }} *</flux:label>
+                    <flux:input
+                        wire:model="title"
+                        placeholder="Ej.: LICENCIADO EN CIENCIAS DE LA EDUCACIÓN"
+                        description="LICENCIADO (Licenciado en Ciencias de la Educación), MÁSTER (Máster en Educación y Ciencias), DOCTOR (Doctor en Ciencias de la Educación)"
+                        list="teacher-professional-titles"
+                    />
+                    @error('title') <flux:description class="text-red-500">{{ $message }}</flux:description> @enderror
                 </flux:field>
                 <flux:field>
-                    <flux:label>{{ __('Nivel Educativo') }}</flux:label>
-                    <flux:input wire:model="education_level" placeholder="{{ __('Primaria, Secundaria...') }}" />
+                    <flux:label>{{ __('Nivel de Educación') }} *</flux:label>
+                    <flux:select wire:model="education_level" placeholder="Seleccione...">
+                        @foreach ($educationLevels as $level)
+                            <flux:select.option value="{{ $level }}">{{ $level }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    @error('education_level') <flux:description class="text-red-500">{{ $message }}</flux:description> @enderror
                 </flux:field>
                 <flux:field>
                     <flux:label>{{ __('Fecha de Ingreso') }}</flux:label>
                     <flux:input wire:model="hire_date" type="date" />
                 </flux:field>
             </div>
+            <datalist id="teacher-specializations">
+                @foreach ($specializationSuggestions as $suggestion)
+                    <option value="{{ $suggestion }}"></option>
+                @endforeach
+            </datalist>
+            <datalist id="teacher-professional-titles">
+                @foreach ($professionalTitleSuggestions as $suggestion)
+                    <option value="{{ $suggestion }}"></option>
+                @endforeach
+            </datalist>
         </div>
 
         <div class="flex gap-3">

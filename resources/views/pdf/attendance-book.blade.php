@@ -204,21 +204,21 @@
         <table cellpadding="0" cellspacing="0">
             <tr>
                 <td class="header-logo">
-                    @if ($school->report_logo_path)
+                    @if ($school && $school->report_logo_path)
                         <img src="{{ $school->report_logo_url }}" alt="Logo">
                     @endif
                 </td>
                 <td class="header-center">
-                    <h1>{{ $school->name_school ?? 'Unidad Educativa' }}</h1>
+                    <h1>{{ $school?->name_school ?? 'Unidad Educativa' }}</h1>
                     <p>{{ __('Libro de Asistencias') }}
                         @if ($periodLabel)
                             · {{ $periodLabel }}
                         @endif
                     </p>
-                    <p style="font-size:8px; color:#666;">{{ $school->location ?? '' }}</p>
+                    <p style="font-size:8px; color:#666;">{{ $school?->location ?? '' }}</p>
                 </td>
                 <td class="header-right">
-                    @if ($school->logo_path)
+                    @if ($school && $school->logo_path)
                         <img src="{{ $school->logo_url }}" alt="Logo">
                     @endif
                 </td>
@@ -292,6 +292,63 @@
         </table>
     @else
         <p style="text-align:center;padding:30px 0;color:#999;">{{ __('No hay registros de asistencia para este período.') }}</p>
+    @endif
+
+    {{-- Month / Week Breakdown --}}
+    @if (count($periodBreakdown['columns'] ?? []) > 0 && count($periodBreakdown['students'] ?? []) > 0)
+        <h3 style="margin:14px 0 6px;font-size:10px;font-weight:700;color:#111827;">
+            {{ __('Desglose por mes y semana') }} @if ($periodLabel) · {{ $periodLabel }} @endif
+        </h3>
+        <table class="matrix-table" cellpadding="0" cellspacing="0">
+            <thead>
+                <tr>
+                    <th rowspan="2" style="width:20px;">N°</th>
+                    <th rowspan="2" class="name-col">{{ __('Nómina') }}</th>
+                    @foreach ($periodBreakdown['columns'] as $column)
+                        <th colspan="2" class="subject-header">
+                            {{ $column['label'] }}
+                            <span style="display:block;font-size:6px;font-weight:400;">{{ $column['trimester_name'] }}</span>
+                        </th>
+                    @endforeach
+                    <th colspan="2" class="num-col" style="background-color:#d1d5db;">{{ __('Total') }}</th>
+                </tr>
+                <tr>
+                    @foreach ($periodBreakdown['columns'] as $column)
+                        <th style="color:#059669;">J</th>
+                        <th style="color:#dc2626;">I</th>
+                    @endforeach
+                    <th style="background-color:#d1d5db;color:#059669;">J</th>
+                    <th style="background-color:#d1d5db;color:#dc2626;">I</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($periodBreakdown['students'] as $idx => $student)
+                    <tr>
+                        <td>{{ $idx + 1 }}</td>
+                        <td class="name-col">{{ $student['name'] }}</td>
+                        @foreach ($periodBreakdown['columns'] as $column)
+                            @php $sd = $student['columns'][$column['key']] ?? ['j' => 0, 'i' => 0]; @endphp
+                            <td>{{ $sd['j'] > 0 ? $sd['j'] : '-' }}</td>
+                            <td>{{ $sd['i'] > 0 ? $sd['i'] : '-' }}</td>
+                        @endforeach
+                        <td style="background-color:#f3f4f6;">{{ $student['total_j'] > 0 ? $student['total_j'] : '-' }}</td>
+                        <td style="background-color:#f3f4f6;">{{ $student['total_i'] > 0 ? $student['total_i'] : '-' }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="2" style="text-align:right;">{{ __('Totales') }}</td>
+                    @foreach ($periodBreakdown['columns'] as $column)
+                        @php $t = $periodBreakdown['totals'][$column['key']] ?? ['j' => 0, 'i' => 0]; @endphp
+                        <td>{{ $t['j'] > 0 ? $t['j'] : '-' }}</td>
+                        <td>{{ $t['i'] > 0 ? $t['i'] : '-' }}</td>
+                    @endforeach
+                    <td>{{ $periodBreakdown['total_j'] > 0 ? $periodBreakdown['total_j'] : '-' }}</td>
+                    <td>{{ $periodBreakdown['total_i'] > 0 ? $periodBreakdown['total_i'] : '-' }}</td>
+                </tr>
+            </tfoot>
+        </table>
     @endif
 
     {{-- Statistical Chart --}}

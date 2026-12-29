@@ -45,6 +45,27 @@ class Teacher extends Model
         ];
     }
 
+    public function setSpecializationAttribute(?string $value): void
+    {
+        $this->attributes['specialization'] = $value !== null && trim($value) !== ''
+            ? mb_strtoupper(trim($value))
+            : null;
+    }
+
+    public function setTitleAttribute(?string $value): void
+    {
+        $this->attributes['title'] = $value !== null && trim($value) !== ''
+            ? mb_strtoupper(trim($value))
+            : null;
+    }
+
+    public function setEducationLevelAttribute(?string $value): void
+    {
+        $this->attributes['education_level'] = $value !== null && trim($value) !== ''
+            ? mb_strtoupper(trim($value))
+            : null;
+    }
+
     /**
      * @return BelongsTo<User, $this>
      */

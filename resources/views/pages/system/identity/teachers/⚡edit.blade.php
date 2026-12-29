@@ -23,6 +23,30 @@ new #[Title('Editar Docente')] class extends Component {
     public ?string $education_level = null;
     public ?string $hire_date = null;
 
+    public array $educationLevels = ['SUPERIOR', 'POSGRADO', 'DOCTORADO'];
+    public array $specializationSuggestions = [
+        'MATEMÁTICA',
+        'FÍSICA',
+        'QUÍMICA',
+        'BIOLOGÍA',
+        'LENGUA Y LITERATURA',
+        'HISTORIA Y GEOGRAFÍA',
+        'INFORMÁTICA',
+        'INGLÉS',
+        'EDUCACIÓN FÍSICA',
+    ];
+    public array $professionalTitleSuggestions = [
+        'LICENCIADO EN CIENCIAS DE LA EDUCACIÓN',
+        'LICENCIADO EN MATEMÁTICA',
+        'LICENCIADO EN FÍSICA',
+        'LICENCIADO EN QUÍMICA',
+        'LICENCIADO EN LENGUA Y LITERATURA',
+        'MÁSTER EN EDUCACIÓN Y CIENCIAS',
+        'MÁSTER EN GESTIÓN EDUCATIVA',
+        'DOCTOR EN CIENCIAS DE LA EDUCACIÓN',
+        'DOCTOR EN CIENCIAS',
+    ];
+
     public function mount(int $id): void
     {
         $this->teacher = Teacher::with('user')->findOrFail($id);
@@ -55,9 +79,9 @@ new #[Title('Editar Docente')] class extends Component {
             'address' => ['nullable', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email,' . $this->teacher->user_id],
             'status' => ['required', 'integer', 'in:0,1'],
-            'specialization' => ['nullable', 'string', 'max:255'],
-            'title' => ['nullable', 'string', 'max:255'],
-            'education_level' => ['nullable', 'string', 'max:255'],
+            'specialization' => ['required', 'string', 'max:255'],
+            'title' => ['required', 'string', 'max:255'],
+            'education_level' => ['required', 'string', 'in:SUPERIOR,POSGRADO,DOCTORADO'],
             'hire_date' => ['nullable', 'date'],
         ];
     }
@@ -69,6 +93,9 @@ new #[Title('Editar Docente')] class extends Component {
             'lastname' => 'apellido',
             'dni' => 'DNI',
             'email' => 'email',
+            'specialization' => 'especialización',
+            'title' => 'título profesional',
+            'education_level' => 'nivel de educación',
         ];
     }
 
@@ -88,9 +115,9 @@ new #[Title('Editar Docente')] class extends Component {
         ]);
 
         $this->teacher->update([
-            'specialization' => $this->specialization,
-            'title' => $this->title,
-            'education_level' => $this->education_level,
+            'specialization' => mb_strtoupper(trim((string) $this->specialization)),
+            'title' => mb_strtoupper(trim((string) $this->title)),
+            'education_level' => mb_strtoupper(trim((string) $this->education_level)),
             'hire_date' => $this->hire_date ?: null,
         ]);
 
@@ -172,22 +199,49 @@ new #[Title('Editar Docente')] class extends Component {
                     <flux:input :value="$this->teacher->teacher_code" disabled />
                 </flux:field>
                 <flux:field>
-                    <flux:label>{{ __('Especializacion') }}</flux:label>
-                    <flux:input wire:model="specialization" />
+                    <flux:label>{{ __('Especialización') }} *</flux:label>
+                    <flux:input
+                        wire:model="specialization"
+                        placeholder="Ej.: MATEMÁTICA, FÍSICA, QUÍMICA..."
+                        description="Ejemplos: MATEMÁTICA, FÍSICA, QUÍMICA, BIOLOGÍA, INFORMÁTICA"
+                        list="teacher-specializations-edit"
+                    />
+                    @error('specialization') <flux:description class="text-red-500">{{ $message }}</flux:description> @enderror
                 </flux:field>
                 <flux:field>
-                    <flux:label>{{ __('Titulo') }}</flux:label>
-                    <flux:input wire:model="title" />
+                    <flux:label>{{ __('Título Profesional') }} *</flux:label>
+                    <flux:input
+                        wire:model="title"
+                        placeholder="Ej.: LICENCIADO EN CIENCIAS DE LA EDUCACIÓN"
+                        description="LICENCIADO (Licenciado en Ciencias de la Educación), MÁSTER (Máster en Educación y Ciencias), DOCTOR (Doctor en Ciencias de la Educación)"
+                        list="teacher-professional-titles-edit"
+                    />
+                    @error('title') <flux:description class="text-red-500">{{ $message }}</flux:description> @enderror
                 </flux:field>
                 <flux:field>
-                    <flux:label>{{ __('Nivel Educativo') }}</flux:label>
-                    <flux:input wire:model="education_level" />
+                    <flux:label>{{ __('Nivel de Educación') }} *</flux:label>
+                    <flux:select wire:model="education_level" placeholder="Seleccione...">
+                        @foreach ($educationLevels as $level)
+                            <flux:select.option value="{{ $level }}">{{ $level }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+                    @error('education_level') <flux:description class="text-red-500">{{ $message }}</flux:description> @enderror
                 </flux:field>
                 <flux:field>
                     <flux:label>{{ __('Fecha de Ingreso') }}</flux:label>
                     <flux:input wire:model="hire_date" type="date" />
                 </flux:field>
             </div>
+            <datalist id="teacher-specializations-edit">
+                @foreach ($specializationSuggestions as $suggestion)
+                    <option value="{{ $suggestion }}"></option>
+                @endforeach
+            </datalist>
+            <datalist id="teacher-professional-titles-edit">
+                @foreach ($professionalTitleSuggestions as $suggestion)
+                    <option value="{{ $suggestion }}"></option>
+                @endforeach
+            </datalist>
         </div>
 
         <div class="flex gap-3">

@@ -3,6 +3,7 @@
 namespace App\Services\Messaging;
 
 use App\Mail\GenericChannelMail;
+use App\Mail\Transport\BrevoApiTransport;
 use App\Services\Messaging\Contracts\ChannelSender;
 use Illuminate\Support\Facades\Mail;
 
@@ -17,7 +18,7 @@ class EmailSender implements ChannelSender
                 $mailable->attach($pdfPath, ['as' => $pdfName ?? basename($pdfPath)]);
             }
 
-            Mail::to($to)->send($mailable);
+            Mail::to($to)->sendNow($mailable);
 
             return SendResult::ok();
         } catch (\Throwable $e) {
@@ -27,6 +28,29 @@ class EmailSender implements ChannelSender
 
     public function verify(): SendResult
     {
-        return config('mail.default') !== null ? SendResult::ok() : SendResult::fail('MAIL_MAILER no configurado.');
+        $mailer = (string) config('mail.default');
+
+        if ($mailer === '') {
+            return SendResult::fail('MAIL_MAILER no configurado.');
+        }
+
+        if ($mailer === 'brevo') {
+            if (blank(config('services.brevo.key'))) {
+                return SendResult::fail('BREVO_API_KEY no configurada en .env.');
+            }
+
+            try {
+                /** @var BrevoApiTransport $transport */
+                $transport = Mail::mailer('brevo')->getSymfonyTransport();
+
+                return $transport->verify()
+                    ? SendResult::ok()
+                    : SendResult::fail('No se pudo validar la API key de Brevo.');
+            } catch (\Throwable $e) {
+                return SendResult::fail($e->getMessage());
+            }
+        }
+
+        return SendResult::ok();
     }
 }

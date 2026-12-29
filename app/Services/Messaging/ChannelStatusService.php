@@ -115,6 +115,12 @@ class ChannelStatusService
             return false;
         }
 
+        if ($channel === ChannelConfiguration::CHANNEL_EMAIL
+            && config('mail.default') === 'brevo'
+            && blank(config('services.brevo.key'))) {
+            return false;
+        }
+
         $required = self::REQUIRED_CREDENTIALS[$channel] ?? null;
 
         if ($required === null) {
