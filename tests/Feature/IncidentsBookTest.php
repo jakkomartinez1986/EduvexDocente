@@ -176,6 +176,7 @@ function seedIncidentIntervention(int $studentId, int $teacherId, array $ctx): i
         'teacher_id' => $teacherId,
         'grade_id' => $ctx['gradeId'],
         'year_id' => $ctx['yearId'],
+        'trimester_id' => $ctx['periodId'],
         'date' => now()->toDateString(),
         'status' => 'pending',
         'created_at' => now(),
@@ -408,4 +409,71 @@ test('los datos no se cargan hasta presionar Buscar y las consultas se mantienen
         ->call('buscar')
         ->assertSuccessful()
         ->assertSee('EST-N-3');
+});
+
+test('el mensaje y la notificacion usan el trimestre seleccionado para el bajo rendimiento', function () {
+    $ctx = seedIncidentsSchoolContext();
+    $teacherUser = seedIncidentsTeacher();
+    $teacherId = DB::table('teachers')->where('user_id', $teacherUser->id)->value('id');
+    seedIncidentsSchedule($teacherUser->id, $teacherId, $ctx);
+
+    $now = now();
+    $trimestreIIId = DB::table('academic_periods')->insertGetId([
+        'year_id' => $ctx['yearId'],
+        'trimester_name' => 'Trimestre II',
+        'start_date' => $now->copy()->addDays(70)->toDateString(),
+        'end_date' => $now->copy()->addDays(140)->toDateString(),
+        'status' => 1,
+        'created_at' => $now,
+        'updated_at' => $now,
+    ]);
+
+    $studentId = seedIncidentsStudent('EST-TRI-1');
+    enrollIncidentsStudent($studentId, $ctx);
+
+    foreach ([[$ctx['periodId'], 8.5], [$trimestreIIId, 3.8]] as [$trimesterId, $grade]) {
+        $blockId = DB::table('assessment_blocks')->insertGetId([
+            'subject_id' => $ctx['subjectId'],
+            'grade_id' => $ctx['gradeId'],
+            'trimester_id' => $trimesterId,
+            'year_id' => $ctx['yearId'],
+            'teacher_id' => $teacherId,
+            'name' => 'Bloque '.$trimesterId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $activityId = DB::table('activities')->insertGetId([
+            'assessment_block_id' => $blockId,
+            'name' => 'Actividad '.$trimesterId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        DB::table('activity_grades')->insert([
+            'activity_id' => $activityId,
+            'student_id' => $studentId,
+            'grade' => $grade,
+            'recorded_by' => $teacherUser->id,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
+    $this->actingAs($teacherUser);
+
+    $component = Livewire::test(INCIDENTS_COMPONENT)
+        ->set('filterTrimesterId', $trimestreIIId)
+        ->call('openNotificationModal', $studentId, $ctx['subjectId'], $ctx['gradeId'], '1° BT A');
+
+    $message = $component->instance()->notifForm['message'];
+
+    expect($message)->toContain('Promedio formativo: 3.8/10')
+        ->and($message)->not->toContain('8.5');
+
+    $nextBusinessDay = $component->instance()->getNextBusinessDay();
+    $component->set('notifForm.motives', ['Bajo rendimiento académico'])
+        ->set('notifForm.appointment_date', $nextBusinessDay)
+        ->call('saveNotification')
+        ->assertHasNoErrors();
+
+    expect(DB::table('academic_notifications')->latest('id')->value('trimester_id'))->toBe($trimestreIIId);
 });

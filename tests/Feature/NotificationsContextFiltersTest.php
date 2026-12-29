@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Setting\EducationalSettings\Grade;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
@@ -532,4 +533,46 @@ test('cambiar un filtro vuelve a la primera pagina del listado', function () {
     $component->set('selectedNivelId', (string) $ctx['nivel_bachillerato_id']);
 
     expect($component->instance()->studentPager()->currentPage())->toBe(1);
+});
+
+test('el panel automatico no muestra estado por docente y el PDF se abre en nueva pestana', function () {
+    $ctx = seedFilterSchoolContext();
+    seedFilteredNotification($ctx);
+    $this->actingAs(filtersAdminUser());
+
+    filterComponent()
+        ->assertSee('Frecuencia')
+        ->assertSee('Canales')
+        ->assertSee('Envío automático activo')
+        ->assertDontSee('Estado por docente')
+        ->assertSee('target="_blank"', false);
+});
+
+test('enviar por whatsapp sin api abre el enlace manual de whatsapp web', function () {
+    Cache::flush();
+    $ctx = seedFilterSchoolContext();
+    $notificationId = seedFilteredNotification($ctx);
+    DB::table('notification_channels')->insert([
+        'notification_id' => $notificationId,
+        'channel' => 'whatsapp',
+        'status' => 'pending',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $studentId = (int) DB::table('academic_notifications')->where('id', $notificationId)->value('student_id');
+    $repUserId = User::factory()->create(['cellphone' => '0991 234-567'])->id;
+    DB::table('representatives')->insert([
+        'user_id' => $repUserId,
+        'student_id' => $studentId,
+        'relationship' => 'Madre',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $this->actingAs(filtersAdminUser());
+
+    filterComponent()
+        ->call('sendChannel', $notificationId, 'whatsapp')
+        ->assertDispatched('openUrls', fn (string $name, array $params): bool => str_starts_with($params['urls'][0], 'https://wa.me/593991234567?text='));
 });

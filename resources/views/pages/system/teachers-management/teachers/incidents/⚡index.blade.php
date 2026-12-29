@@ -307,12 +307,15 @@ new #[Title('Libro de Incidencias')] class extends Component
             $subjectName = $subject?->subject_name ?? 'la materia';
 
             $currentTrimesterId = $this->filterTrimesterId ?? $this->getCurrentTrimesterId();
+            $currentPeriod = $currentTrimesterId ? AcademicPeriod::find($currentTrimesterId) : null;
 
             $homeworks = HomeworkPending::with('activity')->where('student_id', $studentId)
                 ->where('year_id', $this->yearId)
                 ->where('status', 'not_submitted')
                 ->where('due_date', '<=', now()->toDateString())
                 ->when($subjectId, fn ($q) => $q->where('subject_id', $subjectId))
+                ->when($currentTrimesterId, fn ($q) => $q->where('trimester_id', $currentTrimesterId))
+                ->when($currentPeriod, fn ($q) => $q->whereBetween('due_date', [$currentPeriod->start_date, $currentPeriod->end_date]))
                 ->orderBy('due_date', 'desc')
                 ->get();
 
@@ -333,7 +336,10 @@ new #[Title('Libro de Incidencias')] class extends Component
             }
 
             $activityGrades = ActivityGrade::where('student_id', $studentId)
-                ->whereHas('activity.assessmentBlock', fn ($q) => $q->where('subject_id', $subjectId)->where('year_id', $this->yearId)
+                ->whereHas('activity.assessmentBlock', fn ($q) => $q
+                    ->where('subject_id', $subjectId)
+                    ->where('year_id', $this->yearId)
+                    ->when($currentTrimesterId, fn ($qq) => $qq->where('trimester_id', $currentTrimesterId))
                 )
                 ->get();
             $grades = $activityGrades->pluck('grade')->filter();
@@ -679,7 +685,7 @@ new #[Title('Libro de Incidencias')] class extends Component
             'subject_id' => $this->selectedSubjectId,
             'teacher_id' => $teacher?->id,
             'year_id' => $yearId,
-            'trimester_id' => $this->trimesters[0]['id'] ?? null,
+            'trimester_id' => $this->filterTrimesterId ?? $this->getCurrentTrimesterId(),
             'message' => $this->notifForm['message'],
             'motives' => $this->notifForm['motives'],
             'observation' => $this->notifForm['observation'],
@@ -1862,6 +1868,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                         <thead>
                             <tr class="border-b border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50">
                                 <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Estudiante') }}</th>
+                                <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Representante') }}</th>
                                 <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Inasist. Trimestre') }}</th>
                                 <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Consecutivas') }}</th>
                                 @if($this->attendanceSubTab === 'hoy')
@@ -1881,6 +1888,9 @@ new #[Title('Libro de Incidencias')] class extends Component
                                         : $item->weekAbsences > 0;
                                 @endphp
                                 @if($show)
+                                    @php
+                                        $representative = $item->student?->representatives->first()?->user;
+                                    @endphp
                                     <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">
                                         <td class="px-4 py-3">
                                             <div class="flex items-center gap-3">
@@ -1890,6 +1900,12 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                     <div class="text-xs text-zinc-500 font-mono">{{ $item->student?->student_code }}</div>
                                                 </div>
                                             </div>
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            <div class="text-sm text-zinc-800 dark:text-zinc-200">{{ $representative?->full_name ?? '-' }}</div>
+                                            @if($representative?->cellphone)
+                                                <div class="text-[11px] text-zinc-500">{{ $representative->cellphone }}</div>
+                                            @endif
                                         </td>
                                         <td class="px-4 py-3 text-center">
                                             <flux:badge :color="$item->totalAbsences >= 5 ? 'red' : ($item->totalAbsences >= 3 ? 'yellow' : 'zinc')">{{ $item->totalAbsences }}</flux:badge>
@@ -1924,7 +1940,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                                 @endif
                             @empty
                                 <tr>
-                                    <td colspan="6" class="px-4 py-16 text-center">
+                                    <td colspan="7" class="px-4 py-16 text-center">
                                         <flux:icon.clipboard-document-check class="mx-auto mb-3 size-10 text-zinc-300 dark:text-zinc-600" />
                                         <flux:text variant="subtle" class="text-sm">{{ __('No hay inasistencias registradas para este periodo.') }}</flux:text>
                                     </td>
@@ -1990,6 +2006,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                             <thead>
                                 <tr class="border-b border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50">
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Estudiante') }}</th>
+                                    <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Representante') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Curso') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Materia') }}</th>
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Prom. Formativo') }}</th>
@@ -2001,6 +2018,9 @@ new #[Title('Libro de Incidencias')] class extends Component
                             </thead>
                             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                                 @forelse($this->detectStudents as $item)
+                                    @php
+                                        $representative = $item->student?->representatives->first()?->user;
+                                    @endphp
                                     <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">
                                         <td class="px-4 py-3">
                                             <div class="flex items-center gap-3">
@@ -2010,6 +2030,12 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                     <div class="text-xs text-zinc-500 font-mono">{{ $item->student?->student_code }}</div>
                                                 </div>
                                             </div>
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            <div class="text-sm text-zinc-800 dark:text-zinc-200">{{ $representative?->full_name ?? '-' }}</div>
+                                            @if($representative?->cellphone)
+                                                <div class="text-[11px] text-zinc-500">{{ $representative->cellphone }}</div>
+                                            @endif
                                         </td>
                                         <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">{{ $item->gradeName }}</td>
                                         <td class="px-4 py-3">
@@ -2051,7 +2077,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="8" class="px-4 py-16 text-center">
+                                        <td colspan="9" class="px-4 py-16 text-center">
                                             <flux:icon.academic-cap class="mx-auto mb-3 size-10 text-zinc-300 dark:text-zinc-600" />
                                             <flux:text variant="subtle" class="text-sm">{{ __('No se encontraron estudiantes.') }}</flux:text>
                                         </td>
@@ -2067,6 +2093,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                             <thead>
                                 <tr class="border-b border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50">
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Estudiante') }}</th>
+                                    <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Representante') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Curso') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Materia') }}</th>
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Incidencias') }}</th>
@@ -2076,6 +2103,9 @@ new #[Title('Libro de Incidencias')] class extends Component
                             </thead>
                             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                                 @forelse($this->detectStudents as $item)
+                                    @php
+                                        $representative = $item->student?->representatives->first()?->user;
+                                    @endphp
                                     <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">
                                         <td class="px-4 py-3">
                                             <div class="flex items-center gap-3">
@@ -2085,6 +2115,12 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                     <div class="text-xs text-zinc-500 font-mono">{{ $item->student?->student_code }}</div>
                                                 </div>
                                             </div>
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            <div class="text-sm text-zinc-800 dark:text-zinc-200">{{ $representative?->full_name ?? '-' }}</div>
+                                            @if($representative?->cellphone)
+                                                <div class="text-[11px] text-zinc-500">{{ $representative->cellphone }}</div>
+                                            @endif
                                         </td>
                                         <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">{{ $item->gradeName }}</td>
                                         <td class="px-4 py-3">
@@ -2107,7 +2143,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="6" class="px-4 py-16 text-center">
+                                        <td colspan="7" class="px-4 py-16 text-center">
                                             <flux:icon.user-group class="mx-auto mb-3 size-10 text-zinc-300 dark:text-zinc-600" />
                                             <flux:text variant="subtle" class="text-sm">{{ __('No se encontraron estudiantes.') }}</flux:text>
                                         </td>
@@ -2123,6 +2159,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                             <thead>
                                 <tr class="border-b border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50">
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Estudiante') }}</th>
+                                    <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Representante') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Curso') }}</th>
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Materia') }}</th>
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Inasistencias') }}</th>
@@ -2133,6 +2170,9 @@ new #[Title('Libro de Incidencias')] class extends Component
                             </thead>
                             <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                                 @forelse($this->detectStudents as $item)
+                                    @php
+                                        $representative = $item->student?->representatives->first()?->user;
+                                    @endphp
                                     <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition">
                                         <td class="px-4 py-3">
                                             <div class="flex items-center gap-3">
@@ -2142,6 +2182,12 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                     <div class="text-xs text-zinc-500 font-mono">{{ $item->student?->user?->dni ?? '' }}</div>
                                                 </div>
                                             </div>
+                                        </td>
+                                        <td class="px-4 py-3">
+                                            <div class="text-sm text-zinc-800 dark:text-zinc-200">{{ $representative?->full_name ?? '-' }}</div>
+                                            @if($representative?->cellphone)
+                                                <div class="text-[11px] text-zinc-500">{{ $representative->cellphone }}</div>
+                                            @endif
                                         </td>
                                         <td class="px-4 py-3 text-zinc-700 dark:text-zinc-300">{{ $item->gradeName }}</td>
                                         <td class="px-4 py-3 text-center">
@@ -2169,7 +2215,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="7" class="px-4 py-16 text-center">
+                                        <td colspan="8" class="px-4 py-16 text-center">
                                             <flux:icon.clipboard-document-list class="mx-auto mb-3 size-10 text-zinc-300 dark:text-zinc-600" />
                                             <flux:text variant="subtle" class="text-sm">{{ __('No se encontraron registros de asistencia.') }}</flux:text>
                                         </td>

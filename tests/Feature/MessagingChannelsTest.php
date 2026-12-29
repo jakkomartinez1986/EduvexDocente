@@ -236,7 +236,7 @@ test('verify de telegram consulta getme y detecta token invalido', function () {
         ->and($manager->verify('telegram', ['bot_token' => 'BAD'])->error)->toContain('Unauthorized');
 });
 
-test('send por email adjunta el pdf y usa la cola', function () {
+test('send por email adjunta el pdf y envia de forma sincrona', function () {
     Mail::fake();
 
     ChannelConfiguration::factory()->email()->enabled()->create();
@@ -249,7 +249,14 @@ test('send por email adjunta el pdf y usa la cola', function () {
 
         expect($result->success)->toBeTrue();
 
-        Mail::assertQueued(GenericChannelMail::class, fn (GenericChannelMail $mail) => $mail->hasTo('rep@correo.com'));
+        Mail::assertSent(GenericChannelMail::class, function (GenericChannelMail $mail) use ($pdfPath): bool {
+            $attachments = $mail->attachments;
+
+            return $mail->hasTo('rep@correo.com')
+                && count($attachments) === 1
+                && $attachments[0]['file'] === $pdfPath
+                && ($attachments[0]['options']['as'] ?? null) === 'adjunto.pdf';
+        });
     } finally {
         @unlink($pdfPath);
     }

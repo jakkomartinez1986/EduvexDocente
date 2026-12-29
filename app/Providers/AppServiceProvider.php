@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Mail\Transport\BrevoApiTransport;
 use App\Models\Academic\GradeBook\Cualitatives\CareerGuidance\CareerGuidance;
 use App\Models\Academic\GradeBook\Cualitatives\ClassroomSupport\IntegralClassroomSupport;
 use App\Models\Academic\GradeBook\Cualitatives\ReadingPromotion\ReadingPromotion;
@@ -44,6 +45,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -68,6 +70,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureApiRateLimiters();
+        $this->configureBrevoMailer();
 
         Attendance::observe(AttendanceObserver::class);
 
@@ -108,6 +111,14 @@ class AppServiceProvider extends ServiceProvider
         IntegralClassroomSupport::observe(PdfReportCacheObserver::class);
         ReadingPromotion::observe(PdfReportCacheObserver::class);
         Attendance::observe(PdfReportCacheObserver::class);
+    }
+
+    protected function configureBrevoMailer(): void
+    {
+        Mail::extend('brevo', fn (array $config): BrevoApiTransport => new BrevoApiTransport(
+            (string) (filled(config('services.brevo.key')) ? config('services.brevo.key') : ($config['key'] ?? '')),
+            (string) ($config['endpoint'] ?? 'https://api.brevo.com/v3'),
+        ));
     }
 
     /**
