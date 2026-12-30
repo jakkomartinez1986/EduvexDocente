@@ -2,6 +2,9 @@
 
 require_once __DIR__.'/IncidentsBookTest.php';
 
+use App\Models\Incidents\IncidentCommitmentLetter;
+use App\Models\Incidents\IncidentIntervention;
+use App\Models\Incidents\IncidentReport;
 use App\Models\StudentManagement\Academics\AcademicNotification;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -448,4 +451,166 @@ test('la columna de representante y el filtro por trimestre se aplican en incide
     unset($instance->detectStudents);
 
     expect($instance->detectStudents->first()->incidentCount)->toBe(2);
+});
+
+test('detectar filtra en vivo por trimestre oculta estudiantes sin incidencias y busca en vivo', function () {
+    $ctx = seedIncidentsSchoolContext();
+    $tutorUser = seedIncidentsTeacher();
+    $this->actingAs($tutorUser);
+    seedTutorAssignment($ctx);
+
+    $teacherId = DB::table('teachers')->where('user_id', $tutorUser->id)->value('id');
+
+    $period2Id = DB::table('academic_periods')->insertGetId([
+        'year_id' => $ctx['yearId'],
+        'trimester_name' => 'Trimestre II',
+        'start_date' => now()->addDays(61)->toDateString(),
+        'end_date' => now()->addDays(120)->toDateString(),
+        'status' => 1,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $student1 = seedIncidentsStudent('TUT-LIVE-1');
+    $student2 = seedIncidentsStudent('TUT-LIVE-2');
+    $student3 = seedIncidentsStudent('TUT-LIVE-3');
+    foreach ([$student1, $student2, $student3] as $sid) {
+        enrollIncidentsStudent($sid, $ctx);
+    }
+
+    seedAcademicNotification($student1, $teacherId, $ctx);
+
+    DB::table('academic_notifications')->insert([
+        'code' => 'NOT-TUT-LIVE-2',
+        'notification_number' => 2,
+        'type' => 'academico',
+        'channel' => 'sistema',
+        'student_id' => $student2,
+        'grade_id' => $ctx['gradeId'],
+        'subject_id' => $ctx['subjectId'],
+        'teacher_id' => $teacherId,
+        'year_id' => $ctx['yearId'],
+        'trimester_id' => $period2Id,
+        'message' => 'Notificación T2 de tutoría',
+        'generated_date' => now()->toDateString(),
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    Livewire::test(TUTOR_INCIDENTS_COMPONENT)
+        ->assertSuccessful()
+        ->assertSeeHtml('wire:model.live="filterTrimesterId"')
+        ->assertSeeHtml('wire:model.live.debounce.400ms="search"')
+        ->assertSet('filterTrimesterId', $ctx['periodId'])
+        ->assertSee('TUT-LIVE-1')
+        ->assertDontSee('TUT-LIVE-2')
+        ->assertDontSee('TUT-LIVE-3')
+        ->set('filterTrimesterId', (string) $period2Id)
+        ->assertDontSee('TUT-LIVE-1')
+        ->assertSee('TUT-LIVE-2')
+        ->assertDontSee('TUT-LIVE-3')
+        ->set('filterTrimesterId', '')
+        ->assertSet('filterTrimesterId', null)
+        ->assertSee('TUT-LIVE-1')
+        ->assertSee('TUT-LIVE-2')
+        ->assertSee('TUT-LIVE-3')
+        ->set('search', 'TUT-LIVE-2')
+        ->assertSet('search', 'TUT-LIVE-2')
+        ->assertDontSee('TUT-LIVE-1')
+        ->assertSee('TUT-LIVE-2')
+        ->assertDontSee('TUT-LIVE-3')
+        ->call('resetFilters')
+        ->assertSet('filterTrimesterId', null)
+        ->assertSet('search', '');
+});
+
+test('intervenir evidenciar e informar guardan trimester_id y filtran por trimestre', function () {
+    $ctx = seedIncidentsSchoolContext();
+    $tutorUser = seedIncidentsTeacher();
+    $this->actingAs($tutorUser);
+    seedTutorAssignment($ctx);
+
+    $studentId = seedIncidentsStudent('TUT-REG-TRI');
+    enrollIncidentsStudent($studentId, $ctx);
+
+    $period2Start = now()->addDays(61)->toDateString();
+    $period2Id = DB::table('academic_periods')->insertGetId([
+        'year_id' => $ctx['yearId'],
+        'trimester_name' => 'Trimestre II',
+        'start_date' => $period2Start,
+        'end_date' => now()->addDays(120)->toDateString(),
+        'status' => 1,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $dateP1 = now()->toDateString();
+    $dateP2 = now()->addDays(70)->toDateString();
+
+    $weekdayP2 = Carbon::parse($period2Start);
+    while ($weekdayP2->isWeekend()) {
+        $weekdayP2 = $weekdayP2->addDay();
+    }
+
+    $component = Livewire::test(TUTOR_INCIDENTS_COMPONENT)
+        ->assertSuccessful();
+
+    $component->call('setCategory', 'comportamentales')
+        ->set('filterTrimesterId', $ctx['periodId'])
+        ->call('openInterventionModal', $studentId)
+        ->set('interventionForm.action_type', 'Intervención T1')
+        ->set('interventionForm.date', $dateP1)
+        ->call('saveIntervention')
+        ->assertHasNoErrors()
+        ->set('filterTrimesterId', $ctx['periodId'])
+        ->call('openInterventionModal', $studentId)
+        ->set('interventionForm.action_type', 'Intervención T2')
+        ->set('interventionForm.date', $dateP2)
+        ->call('saveIntervention')
+        ->assertHasNoErrors();
+
+    $int1 = IncidentIntervention::where('description', '')->where('action_type', 'Intervención T1')->firstOrFail();
+    $int2 = IncidentIntervention::where('action_type', 'Intervención T2')->firstOrFail();
+
+    expect((int) $int1->trimester_id)->toBe($ctx['periodId'])
+        ->and((int) $int2->trimester_id)->toBe($period2Id)
+        ->and($component->instance()->getInterventionsProperty()->pluck('id')->all())->toContain($int1->id)
+        ->and($component->instance()->getInterventionsProperty()->pluck('id')->all())->not->toContain($int2->id);
+
+    $component->set('filterTrimesterId', (string) $period2Id)
+        ->assertSeeHtml('wire:model.live="filterTrimesterId"');
+
+    $interventionsT2 = $component->instance()->getInterventionsProperty()->pluck('id')->all();
+    expect($interventionsT2)->toContain($int2->id)
+        ->and($interventionsT2)->not->toContain($int1->id);
+
+    $component->set('filterTrimesterId', $ctx['periodId'])
+        ->call('openCommitmentModal', $studentId)
+        ->set('commitmentForm.commitments', 'Compromiso de prueba para trimestre II')
+        ->set('commitmentForm.date', $weekdayP2->toDateString())
+        ->call('saveCommitment')
+        ->assertHasNoErrors();
+
+    $letter = IncidentCommitmentLetter::latest('id')->firstOrFail();
+    expect((int) $letter->trimester_id)->toBe($period2Id);
+
+    $lettersFiltered = $component->instance()->getCommitmentLettersProperty()->pluck('id')->all();
+    expect($lettersFiltered)->not->toContain($letter->id);
+
+    $component->set('filterTrimesterId', (string) $period2Id)
+        ->call('openReportModal', $studentId)
+        ->set('reportForm.conclusion', 'Informe de prueba para trimestre I')
+        ->set('reportForm.date', $dateP1)
+        ->call('saveReport')
+        ->assertHasNoErrors();
+
+    $report = IncidentReport::latest('id')->firstOrFail();
+    expect((int) $report->trimester_id)->toBe($ctx['periodId']);
+
+    $reportsT2 = $component->instance()->getReportsProperty()->pluck('id')->all();
+    expect($reportsT2)->not->toContain($report->id);
+
+    $component->set('filterTrimesterId', null);
+    expect($component->instance()->getInterventionsProperty()->pluck('id')->all())->toContain($int1->id, $int2->id)
+        ->and($component->instance()->getReportsProperty()->pluck('id')->all())->toContain($report->id);
 });
