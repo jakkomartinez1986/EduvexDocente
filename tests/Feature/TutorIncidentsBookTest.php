@@ -90,7 +90,7 @@ test('el enlace de whatsapp usa el celular del representante y el mensaje incluy
     expect($url)->toStartWith('https://wa.me/593991234567?text=')
         ->and(urldecode($url))->toContain('Estimado(a) '.$repUser->fresh()->full_name)
         ->and(urldecode($url))->toContain($notification->code)
-        ->and(urldecode($url))->toContain('Adjunto');
+        ->and(urldecode($url))->toContain($notification->message);
 });
 
 test('la pagina de incidencias de tutoria carga para el tutor y el no tutor ve aviso', function () {
