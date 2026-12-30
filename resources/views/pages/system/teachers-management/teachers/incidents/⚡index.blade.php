@@ -537,7 +537,7 @@ new #[Title('Libro de Incidencias')] class extends Component
         $trimesterId = $this->filterTrimesterId ?: $this->getCurrentTrimesterId();
 
         if (! $teacherId || ! $subjectId || ! $gradeId || ! $this->yearId || ! $trimesterId) {
-            Flux::toast(variant: 'danger', text: __('Falta contexto (grado/asignatura/trimestre/a?o) para crear la alerta.'));
+            Flux::toast(variant: 'danger', text: __('Falta contexto (grado/asignatura/trimestre/año) para crear la alerta.'));
             return;
         }
 
@@ -568,7 +568,7 @@ new #[Title('Libro de Incidencias')] class extends Component
             'year_id' => (int) $this->yearId,
             'trimester_id' => (int) $trimesterId,
             'teacher_id' => (int) $teacherId,
-            'situations' => $situations ?: ['Bajo rendimiento acad?mico'],
+            'situations' => $situations ?: ['Bajo rendimiento académico'],
             'reinforcement_type' => $this->reinforcementForm['reinforcement_type'] ?? 'Clases de refuerzo',
             'description' => $this->reinforcementForm['description'] ?: null,
             'start_date' => $this->reinforcementForm['start_date'] ?: now()->toDateString(),
@@ -580,7 +580,7 @@ new #[Title('Libro de Incidencias')] class extends Component
 
         $this->showReinforcementAlertModal = false;
         $this->reinforcementSelected = [];
-        Flux::toast(variant: 'success', text: __('Alerta registrada. Se gener? informe individual por estudiante (y notificación/intervenci?n).'));
+        Flux::toast(variant: 'success', text: __('Alerta registrada. Se generó informe individual por estudiante (y notificación/intervención).'));
         $this->tab = 'informar';
     }
 
@@ -704,7 +704,7 @@ new #[Title('Libro de Incidencias')] class extends Component
 
                 $this->showNotificationModal = false;
         $this->dispatchAfterNotificationCreated($notification);
-        Flux::toast(variant: 'success', text: __('Notificación generada correctamente. C?digo: ').$code);
+        Flux::toast(variant: 'success', text: __('Notificación generada correctamente. Código: ').$code);
     }
 
     protected function dispatchAfterNotificationCreated(AcademicNotification $notification): void
@@ -752,8 +752,7 @@ new #[Title('Libro de Incidencias')] class extends Component
             return true;
         }
         $urls = array_column($payloads, 'url');
-        $encoded = json_encode($urls, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $this->js("JSON.parse('".addslashes((string) $encoded)."').forEach((url, i) => setTimeout(() => window.open(url, '_blank'), i * 250));");
+        $this->dispatch('openUrls', urls: $urls);
         $this->markChannel($notification, 'whatsapp', 'manual_opened');
         return true;
     }
@@ -925,7 +924,7 @@ new #[Title('Libro de Incidencias')] class extends Component
 
         if ($chatIds->isEmpty()) {
             $this->markChannel($notification, 'telegram', 'failed');
-            Flux::toast(variant: 'warning', text: __('Ning?n representante tiene un chat de Telegram vinculado.'));
+            Flux::toast(variant: 'warning', text: __('Ningún representante tiene un chat de Telegram vinculado.'));
 
             return false;
         }
@@ -2453,7 +2452,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                     <div></div>
                     <div class="flex gap-2">
                         <flux:button wire:click="openReinforcementAlertModal(null, {{ $this->selectedSubjectId ?? 'null' }}, {{ $this->selectedGradeId ?? 'null' }})" variant="ghost" icon="exclamation-triangle">Alerta/refuerzo grupal</flux:button>
-                        <flux:button wire:click="openInterventionModal" variant="primary" icon="plus">Nueva intervenci?n</flux:button>
+                        <flux:button wire:click="openInterventionModal" variant="primary" icon="plus">Nueva intervención</flux:button>
                     </div>
                 </div>
 
@@ -2780,7 +2779,7 @@ new #[Title('Libro de Incidencias')] class extends Component
 
                     <flux:field>
                         <flux:label>Insumos / descripción del plan</flux:label>
-                        <flux:textarea wire:model="reinforcementForm.description" rows="3" placeholder="Ficha de recuperaci?n, tareas, seguimiento..." />
+                        <flux:textarea wire:model="reinforcementForm.description" rows="3" placeholder="Ficha de recuperación, tareas, seguimiento..." />
                     </flux:field>
 
                     <div class="grid grid-cols-2 gap-3">
