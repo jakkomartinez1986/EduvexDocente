@@ -174,42 +174,7 @@ new #[Title('Estudiantes')] class extends Component
             if (! $teacher) {
                 $query->whereIn('students.id', []);
             } else {
-                $gradeIds = $teacher
-                    ->classSchedules()
-                    ->where('year_id', $yearId)
-                    ->pluck('grade_id')
-                    ->filter()
-                    ->unique()
-                    ->values();
-
-                if ($gradeIds->isEmpty()) {
-                    $query->whereIn('students.id', []);
-                } else {
-                    $query->whereExists(function ($subQuery) use (
-                        $yearId,
-                        $gradeIds
-                    ) {
-                        $subQuery
-                            ->select('student_enrollments.student_id')
-                            ->from('student_enrollments')
-                            ->whereColumn(
-                                'student_enrollments.student_id',
-                                'students.id'
-                            )
-                            ->where(
-                                'student_enrollments.year_id',
-                                $yearId
-                            )
-                            ->where(
-                                'student_enrollments.status',
-                                'active'
-                            )
-                            ->whereIn(
-                                'student_enrollments.grade_id',
-                                $gradeIds->all()
-                            );
-                    });
-                }
+                $query->inTeacherActiveGrades((int) $teacher->id, (int) $yearId);
             }
         }
 
