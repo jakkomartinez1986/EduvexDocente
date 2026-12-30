@@ -1290,7 +1290,7 @@ new #[Title('Libro de Incidencias')] class extends Component
     public function updatedFilterTrimesterId($value = null): void
     {
         $this->filterTrimesterId = ($value !== null && $value !== '') ? (int) $value : null;
-        $this->searched = false;
+        $this->searched = $this->filterTrimesterId !== null;
         $this->resetErrorBag();
     }
 
@@ -1306,8 +1306,8 @@ new #[Title('Libro de Incidencias')] class extends Component
 
     public function buscar(): void
     {
-        if (! $this->filterGradeId && ! $this->filterSubjectId && trim($this->search) === '') {
-            $this->addError('buscar', __('Escriba el nombre del estudiante o seleccione un curso o asignatura.'));
+        if (! $this->filterTrimesterId && ! $this->filterGradeId && ! $this->filterSubjectId && trim($this->search) === '') {
+            $this->addError('buscar', __('Escriba el nombre del estudiante o seleccione un trimestre, curso o asignatura.'));
 
             return;
         }
@@ -1598,6 +1598,7 @@ new #[Title('Libro de Incidencias')] class extends Component
             $notifCounts = AcademicNotification::whereIn('student_id', $studentIds)
                 ->where('type', $notifType)
                 ->where('year_id', $this->yearId)
+                ->when($currentTrimesterId, fn ($q) => $q->where('trimester_id', $currentTrimesterId))
                 ->selectRaw('student_id, count(*) as total')
                 ->groupBy('student_id')
                 ->pluck('total', 'student_id');
@@ -1605,6 +1606,7 @@ new #[Title('Libro de Incidencias')] class extends Component
             $lastNotifIds = AcademicNotification::whereIn('student_id', $studentIds)
                 ->where('type', $notifType)
                 ->where('year_id', $this->yearId)
+                ->when($currentTrimesterId, fn ($q) => $q->where('trimester_id', $currentTrimesterId))
                 ->selectRaw('max(id) as last_id')
                 ->groupBy('student_id')
                 ->pluck('last_id');
@@ -1666,6 +1668,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                     }
 
                     $homeworkCount = (int) ($homeworkCounts->get($sid.':'.$schedule->subject_id)?->total ?? 0);
+                    $incidentCount = (int) ($notifCounts->get($sid) ?? 0);
 
                     $grades = ($activityGradesByPair->get($sid.':'.$schedule->subject_id) ?? collect())
                         ->pluck('grade')
@@ -1682,11 +1685,10 @@ new #[Title('Libro de Incidencias')] class extends Component
                             || ($projectGrade !== null && (float) $projectGrade < 7);
                     }
 
-                    if ($homeworkCount === 0 && ($promF === null || $promF >= 7) && ! $hasLowSummative) {
+                    if ($homeworkCount === 0 && ($promF === null || $promF >= 7) && ! $hasLowSummative && $incidentCount === 0) {
                         continue;
                     }
 
-                    $incidentCount = (int) ($notifCounts->get($sid) ?? 0);
                     $lastNotif = $lastNotifs->get($sid);
 
                     $results->push((object) [
@@ -1702,6 +1704,11 @@ new #[Title('Libro de Incidencias')] class extends Component
                     ]);
                 } elseif ($this->category === 'comportamentales') {
                     $incidentCount = (int) ($notifCounts->get($sid) ?? 0);
+
+                    if ($incidentCount === 0) {
+                        continue;
+                    }
+
                     $lastNotif = $lastNotifs->get($sid);
 
                     $results->push((object) [
@@ -2055,7 +2062,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                                 @else
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Inasist. Semana') }}</th>
                                 @endif
-                                <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('?ltima Notif.') }}</th>
+                                <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Última Notif.') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Entrega') }}</th>
                                     <th class="px-4 py-3 text-right font-medium text-zinc-600 dark:text-zinc-400">{{ __('Acciones') }}</th>
                             </tr>
@@ -2220,7 +2227,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Prom. Formativo') }}</th>
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Deberes Pend.') }}</th>
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Incidencias') }}</th>
-                                    <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('?ltima Notif.') }}</th>
+                                    <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Última Notif.') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Entrega') }}</th>
                                     <th class="px-4 py-3 text-right font-medium text-zinc-600 dark:text-zinc-400">{{ __('Acciones') }}</th>
                                 </tr>
@@ -2332,7 +2339,7 @@ new #[Title('Libro de Incidencias')] class extends Component
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Curso') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Materia') }}</th>
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Incidencias') }}</th>
-                                    <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('?ltima Notif.') }}</th>
+                                    <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Última Notif.') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Entrega') }}</th>
                                     <th class="px-4 py-3 text-right font-medium text-zinc-600 dark:text-zinc-400">{{ __('Acciones') }}</th>
                                 </tr>
