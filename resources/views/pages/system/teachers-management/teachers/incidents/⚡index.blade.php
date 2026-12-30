@@ -580,7 +580,7 @@ new #[Title('Libro de Incidencias')] class extends Component
 
         $this->showReinforcementAlertModal = false;
         $this->reinforcementSelected = [];
-        Flux::toast(variant: 'success', text: __('Alerta registrada. Se gener? informe individual por estudiante (y notificaci?n/intervenci?n).'));
+        Flux::toast(variant: 'success', text: __('Alerta registrada. Se gener? informe individual por estudiante (y notificación/intervenci?n).'));
         $this->tab = 'informar';
     }
 
@@ -704,7 +704,7 @@ new #[Title('Libro de Incidencias')] class extends Component
 
                 $this->showNotificationModal = false;
         $this->dispatchAfterNotificationCreated($notification);
-        Flux::toast(variant: 'success', text: __('Notificaci?n generada correctamente. C?digo: ').$code);
+        Flux::toast(variant: 'success', text: __('Notificación generada correctamente. C?digo: ').$code);
     }
 
     protected function dispatchAfterNotificationCreated(AcademicNotification $notification): void
@@ -778,7 +778,7 @@ new #[Title('Libro de Incidencias')] class extends Component
         $notification = AcademicNotification::with(['channels', 'student.representatives.user', 'teacher.user', 'grade', 'subject'])->findOrFail($notificationId);
         $channelRecord = $notification->channels->firstWhere('channel', $channel);
         if (! $channelRecord) {
-            Flux::toast(variant: 'danger', text: __('Canal no encontrado en esta notificaci?n.'));
+            Flux::toast(variant: 'danger', text: __('Canal no encontrado en esta notificación.'));
             return;
         }
 
@@ -809,9 +809,9 @@ new #[Title('Libro de Incidencias')] class extends Component
         $status = is_string($result) ? $result : 'sent';
         $this->markChannel($notification, $channel, $status);
         Flux::toast(variant: 'success', text: match ($status) {
-            'manual_opened' => __('WhatsApp abierto para env?o manual.'),
-            'queued' => __('Notificaci?n en cola de env?o.'),
-            default => __('Notificaci?n enviada por ').$channel.'.',
+            'manual_opened' => __('WhatsApp abierto para envío manual.'),
+            'queued' => __('Notificación en cola de envío.'),
+            default => __('Notificación enviada por ').$channel.'.',
         });
     }
     protected function markChannel(AcademicNotification $notification, string $channel, string $status): void
@@ -2055,9 +2055,9 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                             $cls = $isOk ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($isFail ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300');
                                                         @endphp
                                                         @if($ch->channel === 'impresa')
-                                                            <a href="{{ route('admin.teacher.incidents.pdf.notification', $lastN->id) }}" target="_blank" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }}">{{ $label }}{{ $mode ? ' ? '.$mode : '' }}</a>
+                                                            <a href="{{ route('admin.teacher.incidents.pdf.notification', $lastN->id) }}" target="_blank" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }}">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</a>
                                                         @else
-                                                            <button type="button" wire:click="sendNotificationChannel({{ $lastN->id }}, '{{ $ch->channel }}')" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }} hover:opacity-80">{{ $label }}{{ $mode ? ' ? '.$mode : '' }}</button>
+                                                            <button type="button" wire:click="sendNotificationChannel({{ $lastN->id }}, '{{ $ch->channel }}')" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }} hover:opacity-80">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</button>
                                                         @endif
                                                     @endforeach
                                                 </div>
@@ -2214,9 +2214,9 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                             $cls = $isOk ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($isFail ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300');
                                                         @endphp
                                                         @if($ch->channel === 'impresa')
-                                                            <a href="{{ route('admin.teacher.incidents.pdf.notification', $lastN->id) }}" target="_blank" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }}">{{ $label }}{{ $mode ? ' ? '.$mode : '' }}</a>
+                                                            <a href="{{ route('admin.teacher.incidents.pdf.notification', $lastN->id) }}" target="_blank" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }}">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</a>
                                                         @else
-                                                            <button type="button" wire:click="sendNotificationChannel({{ $lastN->id }}, '{{ $ch->channel }}')" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }} hover:opacity-80">{{ $label }}{{ $mode ? ' ? '.$mode : '' }}</button>
+                                                            <button type="button" wire:click="sendNotificationChannel({{ $lastN->id }}, '{{ $ch->channel }}')" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }} hover:opacity-80">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</button>
                                                         @endif
                                                     @endforeach
                                                 </div>
@@ -2314,9 +2314,9 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                             $cls = $isOk ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($isFail ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300');
                                                         @endphp
                                                         @if($ch->channel === 'impresa')
-                                                            <a href="{{ route('admin.teacher.incidents.pdf.notification', $lastN->id) }}" target="_blank" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }}">{{ $label }}{{ $mode ? ' ? '.$mode : '' }}</a>
+                                                            <a href="{{ route('admin.teacher.incidents.pdf.notification', $lastN->id) }}" target="_blank" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }}">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</a>
                                                         @else
-                                                            <button type="button" wire:click="sendNotificationChannel({{ $lastN->id }}, '{{ $ch->channel }}')" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }} hover:opacity-80">{{ $label }}{{ $mode ? ' ? '.$mode : '' }}</button>
+                                                            <button type="button" wire:click="sendNotificationChannel({{ $lastN->id }}, '{{ $ch->channel }}')" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }} hover:opacity-80">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</button>
                                                         @endif
                                                     @endforeach
                                                 </div>

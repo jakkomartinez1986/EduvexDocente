@@ -23,7 +23,7 @@ class NotificationMessageBuilder
 
         $message = trim((string) $notification->message);
         if ($message === '') {
-            $message = 'Le compartimos la notificaci?n '.$notification->code.' correspondiente al estudiante '.(data_get($notification, 'student.user.fullname') ?? '-').'.';
+            $message = 'Le compartimos la notificación '.$notification->code.' correspondiente al estudiante '.(data_get($notification, 'student.user.fullname') ?? '-').'.';
         }
 
         return $greeting."\n\n".$message."\n\nC?digo: ".$notification->code;

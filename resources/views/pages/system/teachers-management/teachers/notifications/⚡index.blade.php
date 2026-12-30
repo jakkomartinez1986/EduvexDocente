@@ -585,9 +585,9 @@ new #[Title('Administración de Notificaciones')] class extends Component
         }
 
         $label = match ($status) {
-            'manual_opened' => __('WhatsApp abierto para env?o manual.'),
-            'queued' => __('Notificaci?n en cola de env?o por ').$channel.'.',
-            default => __('Notificaci?n enviada por ').$channel.'.',
+            'manual_opened' => __('WhatsApp abierto para envío manual.'),
+            'queued' => __('Notificación en cola de envío por ').$channel.'.',
+            default => __('Notificación enviada por ').$channel.'.',
         };
         Flux::toast(variant: 'success', text: $label);
     }
