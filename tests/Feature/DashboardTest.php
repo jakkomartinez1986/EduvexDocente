@@ -5,6 +5,7 @@ use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\TeacherManagement\Attendances\ClassObservation;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Livewire\Livewire;
 
 test('guests are redirected to the login page', function () {
     $response = $this->get(route('dashboard'));
@@ -47,4 +48,18 @@ test('el dashboard carga con observaciones recientes pero sin notificaciones ni 
         ->get(route('dashboard'))
         ->assertOk()
         ->assertSee('Actividad reciente');
+});
+
+test('el panel muestra la fecha de hoy sin imprimir la zona horaria', function (): void {
+    Cache::flush();
+
+    $context = academicContext();
+    $expected = now()->locale(config('app.locale'))->translatedFormat('l, d \d\e F Y');
+
+    Livewire::actingAs($context['teacher']->user)
+        ->test('pages::dashboard.index')
+        ->assertOk()
+        ->assertSet('todayLabel', $expected)
+        ->assertSee($expected)
+        ->assertDontSee('America/');
 });
