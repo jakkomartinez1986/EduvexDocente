@@ -585,7 +585,14 @@ new #[Title('Administración de Notificaciones')] class extends Component
         $representative = Representative::where('student_id', $notification->student_id)->first();
 
         if ($representative && $representative->user) {
-            Notification::send($representative->user, new AcademicNotificationSent($notification));
+            try {
+                Notification::send($representative->user, new AcademicNotificationSent($notification));
+            } catch (\Throwable $e) {
+                report($e);
+                Flux::toast(variant: 'danger', text: __('No se pudo enviar la notificación del sistema: ').$e->getMessage());
+
+                return false;
+            }
         }
 
         return true;
@@ -601,9 +608,16 @@ new #[Title('Administración de Notificaciones')] class extends Component
             return false;
         }
 
-        Notification::send($representative->user, new AcademicNotificationSent($notification));
+        try {
+            Notification::send($representative->user, new AcademicNotificationSent($notification));
 
-        return true;
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+            Flux::toast(variant: 'danger', text: __('No se pudo enviar el correo: ').$e->getMessage());
+
+            return false;
+        }
     }
 
     protected function sendPrintedNotification(AcademicNotification $notification): bool
@@ -653,7 +667,14 @@ new #[Title('Administración de Notificaciones')] class extends Component
 
         $urls = app(WaMeLinkService::class)->buildLinks($phones, (string) $notification->message);
 
-        $this->dispatch('openUrls', urls: $urls);
+        $encoded = json_encode($urls, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($urls === []) {
+            Flux::toast(variant: 'warning', text: __('No se pudo generar el enlace de WhatsApp.'));
+
+            return false;
+        }
+
+        $this->js("JSON.parse('".addslashes((string) $encoded)."').forEach((url, i) => setTimeout(() => window.open(url, '_blank'), i * 250));");
 
         return true;
     }
