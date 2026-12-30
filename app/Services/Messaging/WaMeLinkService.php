@@ -77,4 +77,17 @@ class WaMeLinkService
 
         return $links;
     }
+
+    /**
+     * Script for Livewire $this->js() that opens each wa.me link in a new tab.
+     *
+     * @param  array<int, string>  $urls
+     */
+    public function manualOpenScript(array $urls): string
+    {
+        $urls = array_values(array_filter($urls, fn (string $url): bool => $url !== ''));
+        $encoded = json_encode($urls, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return "JSON.parse('".addslashes((string) $encoded)."').forEach((url) => window.open(url, '_blank'));";
+    }
 }

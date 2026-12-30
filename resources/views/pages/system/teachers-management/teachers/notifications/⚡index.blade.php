@@ -548,11 +548,10 @@ new #[Title('Administración de Notificaciones')] class extends Component
     {
         $notification = AcademicNotification::with(['channels', 'student.representatives.user', 'teacher.user'])->findOrFail($id);
 
-        $channelRecord = $notification->channels->firstWhere('channel', $channel);
-        if (! $channelRecord) {
-            Flux::toast(variant: 'danger', text: __('Canal no encontrado.'));
-            return;
-        }
+        $channelRecord = $notification->channels()->firstOrCreate(
+            ['channel' => $channel],
+            ['status' => 'pending'],
+        );
 
         try {
             $result = match ($channel) {
@@ -585,7 +584,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
         }
 
         $label = match ($status) {
-            'manual_opened' => __('WhatsApp abierto para envío manual.'),
+            'manual_opened' => __('API de WhatsApp no habilitada: se abrió WhatsApp Web para envío manual.'),
             'queued' => __('Notificación en cola de envío por ').$channel.'.',
             default => __('Notificación enviada por ').$channel.'.',
         };
@@ -686,7 +685,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
             return false;
         }
 
-        $this->dispatch('openUrls', urls: $urls);
+        $this->js(app(WaMeLinkService::class)->manualOpenScript($urls));
 
         return 'manual_opened';
     }
@@ -694,7 +693,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
     protected function sendTelegramNotification(AcademicNotification $notification): bool|string
     {
         if (! app(ChannelStatusService::class)->apiAvailable(ChannelConfiguration::CHANNEL_TELEGRAM)) {
-            Flux::toast(variant: 'warning', text: __('El canal Telegram no est? habilitado o le faltan credenciales.'));
+            Flux::toast(variant: 'warning', text: __('El canal Telegram no está habilitado o le faltan credenciales.'));
 
             return false;
         }
@@ -1090,18 +1089,4 @@ new #[Title('Administración de Notificaciones')] class extends Component
             </div>
         </div>
     </flux:modal>
-
-    <script>
-        document.addEventListener('livewire:init', () => {
-            Livewire.on('openUrls', (payload) => {
-                const data = Array.isArray(payload) ? payload[0] : payload;
-
-                const urls = Array.isArray(data?.urls) ? data.urls : [data?.urls].filter(Boolean);
-
-                urls.forEach((url) => {
-                    window.open(url, '_blank');
-                });
-            });
-        });
-    </script>
 </div>
