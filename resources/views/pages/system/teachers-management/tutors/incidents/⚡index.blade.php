@@ -536,21 +536,78 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
             ]);
         }
 
-        Flux::toast(variant: 'success', text: __('Notificación generada correctamente. Código: ').$code);
-        $this->showNotificationModal = false;
+                $this->showNotificationModal = false;
+        $this->dispatchAfterNotificationCreated($notification);
+        Flux::toast(variant: 'success', text: __('Notificaci?n generada correctamente. C?digo: ').$code);
     }
 
+
+    protected function dispatchAfterNotificationCreated(AcademicNotification $notification): void
+    {
+        $channels = array_values((array) $this->notifForm['channels']);
+        if (in_array('email', $channels, true)) { $this->sendEmailForNotification($notification); }
+        if (in_array('whatsapp', $channels, true)) { $this->openWhatsAppForNotification($notification); }
+        if (in_array('telegram', $channels, true)) { $this->sendTelegramForNotification($notification); }
+    }
+
+    protected function sendEmailForNotification(AcademicNotification $notification): bool
+    {
+        $representative = Representative::where('student_id', $notification->student_id)->with('user')->first();
+        if (! $representative || ! $representative->user || ! $representative->user->email) {
+            $this->markChannel($notification, 'email', 'failed');
+            Flux::toast(variant: 'warning', text: __('El representante no tiene correo registrado.'));
+            return false;
+        }
+        try {
+            \Illuminate\Support\Facades\Notification::send($representative->user, new \App\Notifications\AcademicNotificationSent($notification));
+            $this->markChannel($notification, 'email', 'sent');
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+            $this->markChannel($notification, 'email', 'failed');
+            Flux::toast(variant: 'danger', text: __('No se pudo enviar el correo: ').$e->getMessage());
+            return false;
+        }
+    }
+
+    protected function openWhatsAppForNotification(AcademicNotification $notification): bool
+    {
+        $payloads = $this->resolveWhatsAppPayloads($notification);
+        if ($payloads === []) {
+            $this->markChannel($notification, 'whatsapp', 'failed');
+            Flux::toast(variant: 'warning', text: __('El representante no tiene celular registrado para WhatsApp.'));
+            return false;
+        }
+        $urls = array_column($payloads, 'url');
+        $this->dispatch('whatsapp-send', wa: $urls, pdf: '', name: '');
+        $this->markChannel($notification, 'whatsapp', 'manual_opened');
+        return true;
+    }
+
+    public function openWhatsAppForStudent(int $studentId): void
+    {
+        $notification = AcademicNotification::where('student_id', $studentId)
+            ->where('teacher_id', auth()->user()->teacher?->id)
+            ->latest()->first();
+        if (! $notification) {
+            Flux::toast(variant: 'warning', text: __('No hay una notificaci?n generada para este estudiante.'));
+            return;
+        }
+        $this->openWhatsAppForNotification($notification);
+    }
+
+    protected function markChannel(AcademicNotification $notification, string $channel, string $status): void
+    {
+        NotificationChannel::where('notification_id', $notification->id)
+            ->where('channel', $channel)
+            ->update(['status' => $status, 'sent_at' => in_array($status, ['sent','manual_opened','queued'], true) ? now() : null]);
+    }
     public function saveNotificationThenWhatsApp(): void
     {
-        $this->saveNotification();
-
-        $lastNotif = AcademicNotification::where('teacher_id', auth()->user()->teacher?->id)
-            ->latest()
-            ->first();
-
-        if ($lastNotif) {
-            $this->generateWhatsAppPdf($lastNotif->id);
+        if (! in_array('whatsapp', $this->notifForm['channels'] ?? [], true)) {
+            $this->notifForm['channels'][] = 'whatsapp';
         }
+        $this->saveNotification();
     }
 
     public function generateWhatsAppPdf(int $notificationId): void
@@ -623,15 +680,10 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
 
     public function saveNotificationThenTelegram(): void
     {
-        $this->saveNotification();
-
-        $lastNotif = AcademicNotification::where('teacher_id', auth()->user()->teacher?->id)
-            ->latest()
-            ->first();
-
-        if ($lastNotif) {
-            $this->sendTelegramForNotification($lastNotif);
+        if (! in_array('telegram', $this->notifForm['channels'] ?? [], true)) {
+            $this->notifForm['channels'][] = 'telegram';
         }
+        $this->saveNotification();
     }
 
     protected function sendTelegramForNotification(AcademicNotification $notification, ?string $pdfPath = null, ?string $pdfName = null, ?string $pdfDisk = null): bool
@@ -674,6 +726,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                 $pdfDisk,
             );
         }
+        $this->markChannel($notification, 'telegram', 'queued');
 
         return true;
     }
@@ -957,7 +1010,8 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
             $results->push((object) [
                 'student' => $student,
                 'incidentCount' => (int) ($notifCounts->get($sid) ?? 0),
-                'lastNotif' => $lastNotifs->get($sid)?->generated_date?->format('d/m/Y') ?? '-',
+                'lastNotif' => $lastNotifs->get($sid)?->created_at?->format('d/m/Y') ?? '?',
+                        'lastNotification' => $lastNotifs->get($sid),
                 'homeworkPending' => (int) ($homeworkTotals->get($sid) ?? 0),
             ]);
         }
@@ -1292,7 +1346,8 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                                         <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Deberes Pend.') }}</th>
                                     @endif
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Incidencias') }}</th>
-                                    <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Última Notif.') }}</th>
+                                    <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('?ltima Notif.') }}</th>
+                                    <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Entrega') }}</th>
                                     <th class="px-4 py-3 text-right font-medium text-zinc-600 dark:text-zinc-400">{{ __('Acciones') }}</th>
                                 </tr>
                             </thead>
@@ -1318,11 +1373,32 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                                             <flux:badge :color="$item->incidentCount > 0 ? 'red' : 'zinc'">{{ $item->incidentCount }}</flux:badge>
                                         </td>
                                         <td class="px-4 py-3 text-center text-xs text-zinc-500">{{ $item->lastNotif }}</td>
+                                        <td class="px-4 py-3">
+                                            @php $lastN = $item->lastNotification ?? null; @endphp
+                                            @if($lastN)
+                                                <div class="flex flex-wrap gap-1">
+                                                    @foreach($lastN->channels ?? [] as $ch)
+                                                        @php
+                                                            $isOk = in_array($ch->status, ['sent','queued','manual_opened','delivered'], true);
+                                                            $isFail = in_array($ch->status, ['failed','error'], true);
+                                                            $label = match($ch->channel){'email'=>'Correo','whatsapp'=>'WhatsApp','telegram'=>'Telegram','sistema'=>'Sistema','impresa'=>'Impresa',default=>$ch->channel};
+                                                            $mode = $ch->status === 'manual_opened' ? 'manual' : ($isOk ? 'auto' : ($ch->status === 'pending' ? 'pendiente' : ''));
+                                                        @endphp
+                                                        <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $isOk ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($isFail ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300') }}">{{ $label }}{{ $mode ? ' ? '.$mode : '' }}</span>
+                                                    @endforeach
+                                                </div>
+                                            @else
+                                                <span class="text-xs text-zinc-400">?</span>
+                                            @endif
+                                        </td>
                                         <td class="px-4 py-3 text-right">
                                             <flux:dropdown>
                                                 <flux:button size="sm" variant="ghost" icon="ellipsis-vertical" />
                                                 <flux:menu>
                                                     <flux:menu.item wire:click="openNotificationModal({{ $item->student->id }})" icon="bell">{{ __('Notificar') }}</flux:menu.item>
+                                                    <flux:menu.item wire:click="openWhatsAppForStudent({{ $item->student->id }})" icon="chat-bubble-left-right">
+                                                        {{ __('WhatsApp') }}
+                                                    </flux:menu.item>
                                                     <flux:menu.item wire:click="openInterventionModal({{ $item->student->id }})" icon="chat-bubble-left-right">{{ __('Intervenir') }}</flux:menu.item>
                                                 </flux:menu>
                                             </flux:dropdown>
