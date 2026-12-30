@@ -350,9 +350,9 @@
         <div class="scroll-animate">
           <span class="text-vicente-gold font-bold uppercase tracking-widest">Próximo Año Lectivo</span>
           <h3 class="text-4xl font-bold text-gray-800 mt-2 mb-6 font-serif leading-tight">PROCESO DE ADMISIÓN {{ date('Y') + 1 }}</h3>
-          <p class="text-gray-600 mb-6 leading-relaxed text-lg">Proceso de Admisión en la Página del Ministerio de Educación. Garantizamos un proceso transparente y accesible para todos los aspirantes.</p>
+          <p class="text-gray-600 mb-6 leading-relaxed text-lg">Proceso de Admisión en la Página del Ministerio de Educación.</p>
           
-          <div class="space-y-4 mb-8">
+          {{-- <div class="space-y-4 mb-8">
             <div class="flex items-center text-gray-700">
               <i class="fas fa-check-circle text-vicente-gold mr-4 text-xl"></i>
               <span>Registro en plataforma oficial</span>
@@ -365,7 +365,7 @@
               <i class="fas fa-check-circle text-vicente-gold mr-4 text-xl"></i>
               <span>Asignación de cupos</span>
             </div>
-          </div>
+          </div> --}}
 
           <a href="https://juntos.educacion.gob.ec/" target="_blank" class="bg-vicente-red text-white font-bold px-8 py-4 rounded-lg shadow-lg hover:bg-red-800 hover:-translate-y-1 transition-all duration-300 inline-flex items-center">
             IR A INSCRIPCIONES <i class="fas fa-external-link-alt ml-3"></i>
