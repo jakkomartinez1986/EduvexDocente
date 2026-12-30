@@ -184,7 +184,7 @@ test('el mensaje manual es exactamente igual al generado por el servicio existen
     $student->setRelation('user', $studentUser);
 
     $notification = new AcademicNotification;
-    $notification->forceFill(['code' => 'NOT-20260824-0001']);
+    $notification->forceFill(['code' => 'NOT-20260824-0001', 'message' => 'Contenido de la notificación']);
     $notification->setRelation('student', $student);
 
     $representative = new Representative;
@@ -192,9 +192,9 @@ test('el mensaje manual es exactamente igual al generado por el servicio existen
 
     $expected = "Estimado(a) TORRES ANA:\n".
         "\n".
-        'Le compartimos la notificación NOT-20260824-0001 correspondiente al estudiante LOPEZ LUIS.'."\n".
+        'Contenido de la notificación'."\n".
         "\n".
-        'Adjunto encontrará el documento PDF con el detalle.';
+        'Código: NOT-20260824-0001';
 
     expect($builder->whatsappMessage($notification, $representative))->toBe($expected);
 });
