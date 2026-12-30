@@ -664,7 +664,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
         $phones = $this->representativePhones($notification);
 
         if ($phones === []) {
-            Flux::toast(variant: 'warning', text: __('Ning?n representante tiene celular registrado.'));
+            Flux::toast(variant: 'warning', text: __('Ningún representante tiene celular registrado.'));
 
             return false;
         }
@@ -686,8 +686,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
             return false;
         }
 
-        $encoded = json_encode($urls, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $this->js("JSON.parse('".addslashes((string) $encoded)."').forEach((url, i) => setTimeout(() => window.open(url, '_blank'), i * 250));");
+        $this->dispatch('openUrls', urls: $urls);
 
         return 'manual_opened';
     }
@@ -708,7 +707,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
             ->values();
 
         if ($chatIds->isEmpty()) {
-            Flux::toast(variant: 'warning', text: __('Ning?n representante tiene un chat de Telegram vinculado.'));
+            Flux::toast(variant: 'warning', text: __('Ningún representante tiene un chat de Telegram vinculado.'));
 
             return false;
         }

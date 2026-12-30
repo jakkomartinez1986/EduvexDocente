@@ -26,6 +26,6 @@ class NotificationMessageBuilder
             $message = 'Le compartimos la notificación '.$notification->code.' correspondiente al estudiante '.(data_get($notification, 'student.user.fullname') ?? '-').'.';
         }
 
-        return $greeting."\n\n".$message."\n\nC?digo: ".$notification->code;
+        return $greeting."\n\n".$message."\n\nCódigo: ".$notification->code;
     }
 }
