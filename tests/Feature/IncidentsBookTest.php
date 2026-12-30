@@ -399,6 +399,7 @@ test('los datos no se cargan hasta presionar Buscar y las consultas se mantienen
     expect($queryCount)->toBeLessThan(45);
 
     Livewire::test(INCIDENTS_COMPONENT)
+        ->set('filterTrimesterId', null)
         ->call('buscar')
         ->assertHasErrors('buscar');
 
@@ -476,4 +477,77 @@ test('el mensaje y la notificacion usan el trimestre seleccionado para el bajo r
         ->assertHasNoErrors();
 
     expect(DB::table('academic_notifications')->latest('id')->value('trimester_id'))->toBe($trimestreIIId);
+});
+
+test('seleccionar trimestre muestra las incidencias de ese trimestre sin elegir grado ni asignatura', function () {
+    $ctx = seedIncidentsSchoolContext();
+    $teacherUser = seedIncidentsTeacher();
+    $teacherId = DB::table('teachers')->where('user_id', $teacherUser->id)->value('id');
+    seedIncidentsSchedule($teacherUser->id, $teacherId, $ctx);
+
+    $now = now();
+    $trimestreIIId = DB::table('academic_periods')->insertGetId([
+        'year_id' => $ctx['yearId'],
+        'trimester_name' => 'Trimestre II',
+        'start_date' => $now->copy()->addDays(70)->toDateString(),
+        'end_date' => $now->copy()->addDays(140)->toDateString(),
+        'status' => 1,
+        'created_at' => $now,
+        'updated_at' => $now,
+    ]);
+
+    $studentA = seedIncidentsStudent('EST-TRIA-A');
+    enrollIncidentsStudent($studentA, $ctx);
+    seedAcademicNotification($studentA, $teacherId, $ctx);
+
+    DB::table('academic_notifications')->insert([
+        'code' => 'NOT-TRIA-T2',
+        'notification_number' => 2,
+        'type' => 'academico',
+        'channel' => 'sistema',
+        'student_id' => $studentA,
+        'grade_id' => $ctx['gradeId'],
+        'subject_id' => $ctx['subjectId'],
+        'teacher_id' => $teacherId,
+        'year_id' => $ctx['yearId'],
+        'trimester_id' => $trimestreIIId,
+        'message' => 'Notificación T2 de estudiante A',
+        'generated_date' => now()->toDateString(),
+        'created_at' => $now,
+        'updated_at' => $now,
+    ]);
+
+    $studentB = seedIncidentsStudent('EST-TRIB-B');
+    enrollIncidentsStudent($studentB, $ctx);
+    seedAcademicNotification($studentB, $teacherId, $ctx);
+
+    $this->actingAs($teacherUser);
+
+    $component = Livewire::test(INCIDENTS_COMPONENT)
+        ->assertSet('searched', false)
+        ->assertDontSee('EST-TRIA-A')
+        ->set('filterTrimesterId', (string) $trimestreIIId)
+        ->assertSet('searched', true)
+        ->assertHasNoErrors('buscar')
+        ->assertSee('EST-TRIA-A')
+        ->assertDontSee('EST-TRIB-B');
+
+    $rowsT2 = $component->instance()->getDetectStudentsProperty();
+    expect($rowsT2)->toHaveCount(1)
+        ->and($rowsT2->first()->incidentCount)->toBe(1)
+        ->and($rowsT2->first()->student->student_code)->toBe('EST-TRIA-A');
+
+    $component->set('filterTrimesterId', $ctx['periodId'])
+        ->assertSet('searched', true)
+        ->assertSee('EST-TRIA-A')
+        ->assertSee('EST-TRIB-B');
+
+    $rowsT1 = $component->instance()->getDetectStudentsProperty();
+    expect($rowsT1)->toHaveCount(2);
+
+    $component->call('resetFilters')
+        ->assertSet('searched', false)
+        ->call('buscar')
+        ->assertHasNoErrors('buscar')
+        ->assertSet('searched', true);
 });

@@ -936,6 +936,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
             'grade_id' => $this->tutorGrade['id'] ?? null,
             'subject_id' => null,
             'year_id' => $this->yearId,
+            'trimester_id' => $this->resolveTrimesterIdForDate($this->interventionForm['date']),
             'date' => $this->interventionForm['date'],
             'description' => $this->interventionForm['description'],
             'status' => $this->interventionForm['status'],
@@ -1025,6 +1026,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
             'teacher_id' => $teacher?->id,
             'representative_id' => $rep?->id,
             'year_id' => $this->yearId,
+            'trimester_id' => $this->resolveTrimesterIdForDate($this->commitmentForm['date']),
             'date' => $this->commitmentForm['date'],
             'commitments' => $this->commitmentForm['commitments'],
             'status' => $this->commitmentForm['status'],
@@ -1073,6 +1075,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
             'teacher_id' => $teacher?->id,
             'tutor_id' => $teacher?->id,
             'year_id' => $this->yearId,
+            'trimester_id' => $this->resolveTrimesterIdForDate($this->reportForm['date']),
             'date' => $this->reportForm['date'],
             'conclusion' => $this->reportForm['conclusion'],
             'status' => $this->reportForm['status'],
@@ -1132,12 +1135,19 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
 
         $results = collect();
         foreach ($students as $sid => $student) {
+            $incidentCount = (int) ($notifCounts->get($sid) ?? 0);
+            $homeworkPending = (int) ($homeworkTotals->get($sid) ?? 0);
+
+            if ($this->filterTrimesterId && $incidentCount === 0 && $homeworkPending === 0) {
+                continue;
+            }
+
             $results->push((object) [
                 'student' => $student,
-                'incidentCount' => (int) ($notifCounts->get($sid) ?? 0),
+                'incidentCount' => $incidentCount,
                 'lastNotif' => $lastNotifs->get($sid)?->created_at?->format('d/m/Y') ?? '?',
-                        'lastNotification' => $lastNotifs->get($sid),
-                'homeworkPending' => (int) ($homeworkTotals->get($sid) ?? 0),
+                'lastNotification' => $lastNotifs->get($sid),
+                'homeworkPending' => $homeworkPending,
             ]);
         }
 
@@ -1199,7 +1209,26 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
     {
         return $query
             ->whereIn('student_id', $this->tutorStudentIds)
-            ->when($this->filterTrimesterId, fn ($q) => $q->where('trimester_id', $this->filterTrimesterId));
+            ->when($this->filterTrimesterId, fn ($q) => $q->where(fn ($sub) => $sub
+                ->where('trimester_id', $this->filterTrimesterId)
+                ->orWhereNull('trimester_id')));
+    }
+
+    protected function resolveTrimesterIdForDate(?string $date): ?int
+    {
+        if ($date) {
+            $period = AcademicPeriod::where('year_id', $this->yearId)
+                ->where('status', 1)
+                ->whereDate('start_date', '<=', $date)
+                ->whereDate('end_date', '>=', $date)
+                ->first();
+
+            if ($period) {
+                return (int) $period->id;
+            }
+        }
+
+        return $this->filterTrimesterId ?? $this->getCurrentTrimesterId();
     }
 
     protected function currentRegistroType(): string
@@ -1454,11 +1483,11 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
             <div>
                 <div class="flex items-center gap-3 mb-4 flex-wrap">
                     <div class="w-full sm:w-72">
-                        <flux:input wire:model.live.debounce="400ms" :placeholder="__('Buscar estudiante...')" icon="magnifying-glass" />
+                        <flux:input wire:model.live.debounce.400ms="search" :placeholder="__('Buscar estudiante...')" icon="magnifying-glass" />
                     </div>
                     <div class="w-full sm:w-48">
                         <flux:label>{{ __('Trimestre') }}</flux:label>
-                        <flux:select wire:model="filterTrimesterId" placeholder="{{ __('Todos') }}">
+                        <flux:select wire:model.live="filterTrimesterId" placeholder="{{ __('Todos') }}">
                             @foreach($trimesters as $tri)
                                 <flux:select.option value="{{ $tri['id'] }}">{{ $tri['trimester_name'] }}</flux:select.option>
                             @endforeach
@@ -1480,7 +1509,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                                         <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Deberes Pend.') }}</th>
                                     @endif
                                     <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Incidencias') }}</th>
-                                    <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('?ltima Notif.') }}</th>
+                                    <th class="px-4 py-3 text-center font-medium text-zinc-600 dark:text-zinc-400">{{ __('Última Notif.') }}</th>
                                     <th class="px-4 py-3 text-left font-medium text-zinc-600 dark:text-zinc-400">{{ __('Entrega') }}</th>
                                     <th class="px-4 py-3 text-right font-medium text-zinc-600 dark:text-zinc-400">{{ __('Acciones') }}</th>
                                 </tr>
@@ -1588,8 +1617,20 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
                     </div>
                 </div>
 
-                <div class="flex items-center justify-between mb-4">
-                    <div></div>
+                <div class="flex items-end justify-between gap-3 mb-4 flex-wrap">
+                    <div class="flex items-end gap-3 flex-wrap">
+                        <div class="w-full sm:w-48">
+                            <flux:label>{{ __('Trimestre') }}</flux:label>
+                            <flux:select wire:model.live="filterTrimesterId" placeholder="{{ __('Todos') }}">
+                                @foreach($trimesters as $tri)
+                                    <flux:select.option value="{{ $tri['id'] }}">{{ $tri['trimester_name'] }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        </div>
+                        @if($filterTrimesterId)
+                            <flux:button wire:click="resetFilters" size="sm" variant="ghost" icon="x-mark">{{ __('Limpiar') }}</flux:button>
+                        @endif
+                    </div>
                     <flux:button wire:click="openInterventionModal" variant="primary" icon="plus">
                         {{ __('Nueva intervención') }}
                     </flux:button>
@@ -1629,8 +1670,20 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
         {{-- ==================== TAB: EVIDENCIAR ==================== --}}
         @elseif($this->tab === 'evidenciar')
             <div>
-                <div class="flex items-center justify-between mb-4">
-                    <div></div>
+                <div class="flex items-end justify-between gap-3 mb-4 flex-wrap">
+                    <div class="flex items-end gap-3 flex-wrap">
+                        <div class="w-full sm:w-48">
+                            <flux:label>{{ __('Trimestre') }}</flux:label>
+                            <flux:select wire:model.live="filterTrimesterId" placeholder="{{ __('Todos') }}">
+                                @foreach($trimesters as $tri)
+                                    <flux:select.option value="{{ $tri['id'] }}">{{ $tri['trimester_name'] }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        </div>
+                        @if($filterTrimesterId)
+                            <flux:button wire:click="resetFilters" size="sm" variant="ghost" icon="x-mark">{{ __('Limpiar') }}</flux:button>
+                        @endif
+                    </div>
                     <flux:button wire:click="openCommitmentModal" variant="primary" icon="plus">
                         {{ __('Generar acta') }}
                     </flux:button>
@@ -1669,8 +1722,20 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
         {{-- ==================== TAB: INFORMAR ==================== --}}
         @elseif($this->tab === 'informar')
             <div>
-                <div class="flex items-center justify-between mb-4">
-                    <div></div>
+                <div class="flex items-end justify-between gap-3 mb-4 flex-wrap">
+                    <div class="flex items-end gap-3 flex-wrap">
+                        <div class="w-full sm:w-48">
+                            <flux:label>{{ __('Trimestre') }}</flux:label>
+                            <flux:select wire:model.live="filterTrimesterId" placeholder="{{ __('Todos') }}">
+                                @foreach($trimesters as $tri)
+                                    <flux:select.option value="{{ $tri['id'] }}">{{ $tri['trimester_name'] }}</flux:select.option>
+                                @endforeach
+                            </flux:select>
+                        </div>
+                        @if($filterTrimesterId)
+                            <flux:button wire:click="resetFilters" size="sm" variant="ghost" icon="x-mark">{{ __('Limpiar') }}</flux:button>
+                        @endif
+                    </div>
                     <flux:button wire:click="openReportModal" variant="primary" icon="plus">
                         {{ __('Generar informe') }}
                     </flux:button>
