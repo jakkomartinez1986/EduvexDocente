@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Academic\GradeBook\Summaries\Subjects\ActivityGrade;
+use App\Models\Identity\Users\Student;
 use App\Models\Identity\Users\Teacher;
 use App\Models\Incidents\IncidentIntervention;
 use App\Models\Management\Enrollments\StudentEnrollment;
@@ -58,7 +59,7 @@ new #[Title('Dashboard')] class extends Component {
     {
         $this->teacher = auth()->user()->teacher;
         $this->yearId = app(AcademicYearService::class)->getActiveYearId();
-        $this->todayLabel = now()->locale(config('app.locale'))->translatedFormat('l, d \de F \de Y');
+        $this->todayLabel = now()->locale(config('app.locale'))->translatedFormat('l, d \d\e F Y');
 
         if (! $this->teacher || ! $this->yearId) {
             return;
@@ -149,16 +150,13 @@ new #[Title('Dashboard')] class extends Component {
                     ->where('is_active', true)
                     ->pluck('id');
 
-                $attendanceStudentIds = Attendance::whereIn('class_schedule_id', $scheduleIds)->pluck('student_id');
-
-                $activityStudentIds = ActivityGrade::whereHas('activity.assessmentBlock', function ($q) {
-                    $q->where('teacher_id', $this->teacher->id)
-                        ->where(fn ($year) => $year->whereNull('year_id')->orWhere('year_id', $this->yearId));
-                })->pluck('student_id');
+                $studentCount = Student::query()
+                    ->inTeacherActiveGrades((int) $this->teacher->id, (int) $this->yearId)
+                    ->count();
 
                 return [
                     1 => $scheduleIds->count(),
-                    2 => $attendanceStudentIds->merge($activityStudentIds)->unique()->count(),
+                    2 => $studentCount,
                     3 => HomeworkPending::where('teacher_id', $this->teacher->id)
                         ->where('year_id', $this->yearId)
                         ->where('status', 'pending')
