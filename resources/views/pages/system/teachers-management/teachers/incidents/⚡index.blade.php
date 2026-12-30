@@ -580,7 +580,7 @@ new #[Title('Libro de Incidencias')] class extends Component
 
         $this->showReinforcementAlertModal = false;
         $this->reinforcementSelected = [];
-        Flux::toast(variant: 'success', text: __('Alerta registrada. Se gener? informe individual por estudiante (y notificaci?n/intervenci?n).'));
+        Flux::toast(variant: 'success', text: __('Alerta registrada. Se gener? informe individual por estudiante (y notificación/intervenci?n).'));
         $this->tab = 'informar';
     }
 
@@ -704,7 +704,7 @@ new #[Title('Libro de Incidencias')] class extends Component
 
                 $this->showNotificationModal = false;
         $this->dispatchAfterNotificationCreated($notification);
-        Flux::toast(variant: 'success', text: __('Notificaci?n generada correctamente. C?digo: ').$code);
+        Flux::toast(variant: 'success', text: __('Notificación generada correctamente. C?digo: ').$code);
     }
 
     protected function dispatchAfterNotificationCreated(AcademicNotification $notification): void
@@ -772,6 +772,48 @@ new #[Title('Libro de Incidencias')] class extends Component
         $this->openWhatsAppForNotification($notification);
     }
 
+
+    public function sendNotificationChannel(int $notificationId, string $channel): void
+    {
+        $notification = AcademicNotification::with(['channels', 'student.representatives.user', 'teacher.user', 'grade', 'subject'])->findOrFail($notificationId);
+        $channelRecord = $notification->channels->firstWhere('channel', $channel);
+        if (! $channelRecord) {
+            Flux::toast(variant: 'danger', text: __('Canal no encontrado en esta notificación.'));
+            return;
+        }
+
+        try {
+            $result = match ($channel) {
+                'email' => $this->sendEmailForNotification($notification),
+                'whatsapp' => $this->openWhatsAppForNotification($notification),
+                'telegram' => $this->sendTelegramForNotification($notification),
+                'impresa' => (function () use ($notification): bool {
+                    $notification->update(['printed_at' => now()]);
+                    NotificationChannel::where('notification_id', $notification->id)->where('channel', 'impresa')->update(['printed_at' => now(), 'status' => 'sent', 'sent_at' => now()]);
+                    return true;
+                })(),
+                default => false,
+            };
+        } catch (\Throwable $e) {
+            report($e);
+            $this->markChannel($notification, $channel, 'failed');
+            Flux::toast(variant: 'danger', text: __('No se pudo enviar por ').$channel.': '.$e->getMessage());
+            return;
+        }
+
+        if ($result === false) {
+            $this->markChannel($notification, $channel, 'failed');
+            return;
+        }
+
+        $status = is_string($result) ? $result : 'sent';
+        $this->markChannel($notification, $channel, $status);
+        Flux::toast(variant: 'success', text: match ($status) {
+            'manual_opened' => __('WhatsApp abierto para envío manual.'),
+            'queued' => __('Notificación en cola de envío.'),
+            default => __('Notificación enviada por ').$channel.'.',
+        });
+    }
     protected function markChannel(AcademicNotification $notification, string $channel, string $status): void
     {
         $update = ['status' => $status];
@@ -2010,8 +2052,13 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                             $isFail = in_array($ch->status, ['failed','error'], true);
                                                             $label = match($ch->channel){'email'=>'Correo','whatsapp'=>'WhatsApp','telegram'=>'Telegram','sistema'=>'Sistema','impresa'=>'Impresa',default=>$ch->channel};
                                                             $mode = $ch->status === 'manual_opened' ? 'manual' : ($isOk ? 'auto' : ($ch->status === 'pending' ? 'pendiente' : ''));
+                                                            $cls = $isOk ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($isFail ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300');
                                                         @endphp
-                                                        <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $isOk ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($isFail ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300') }}">{{ $label }}{{ $mode ? ' ? '.$mode : '' }}</span>
+                                                        @if($ch->channel === 'impresa')
+                                                            <a href="{{ route('admin.teacher.incidents.pdf.notification', $lastN->id) }}" target="_blank" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }}">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</a>
+                                                        @else
+                                                            <button type="button" wire:click="sendNotificationChannel({{ $lastN->id }}, '{{ $ch->channel }}')" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }} hover:opacity-80">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</button>
+                                                        @endif
                                                     @endforeach
                                                 </div>
                                             @else
@@ -2164,8 +2211,13 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                             $isFail = in_array($ch->status, ['failed','error'], true);
                                                             $label = match($ch->channel){'email'=>'Correo','whatsapp'=>'WhatsApp','telegram'=>'Telegram','sistema'=>'Sistema','impresa'=>'Impresa',default=>$ch->channel};
                                                             $mode = $ch->status === 'manual_opened' ? 'manual' : ($isOk ? 'auto' : ($ch->status === 'pending' ? 'pendiente' : ''));
+                                                            $cls = $isOk ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($isFail ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300');
                                                         @endphp
-                                                        <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $isOk ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($isFail ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300') }}">{{ $label }}{{ $mode ? ' ? '.$mode : '' }}</span>
+                                                        @if($ch->channel === 'impresa')
+                                                            <a href="{{ route('admin.teacher.incidents.pdf.notification', $lastN->id) }}" target="_blank" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }}">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</a>
+                                                        @else
+                                                            <button type="button" wire:click="sendNotificationChannel({{ $lastN->id }}, '{{ $ch->channel }}')" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }} hover:opacity-80">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</button>
+                                                        @endif
                                                     @endforeach
                                                 </div>
                                             @else
@@ -2259,8 +2311,13 @@ new #[Title('Libro de Incidencias')] class extends Component
                                                             $isFail = in_array($ch->status, ['failed','error'], true);
                                                             $label = match($ch->channel){'email'=>'Correo','whatsapp'=>'WhatsApp','telegram'=>'Telegram','sistema'=>'Sistema','impresa'=>'Impresa',default=>$ch->channel};
                                                             $mode = $ch->status === 'manual_opened' ? 'manual' : ($isOk ? 'auto' : ($ch->status === 'pending' ? 'pendiente' : ''));
+                                                            $cls = $isOk ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($isFail ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300');
                                                         @endphp
-                                                        <span class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $isOk ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : ($isFail ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300') }}">{{ $label }}{{ $mode ? ' ? '.$mode : '' }}</span>
+                                                        @if($ch->channel === 'impresa')
+                                                            <a href="{{ route('admin.teacher.incidents.pdf.notification', $lastN->id) }}" target="_blank" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }}">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</a>
+                                                        @else
+                                                            <button type="button" wire:click="sendNotificationChannel({{ $lastN->id }}, '{{ $ch->channel }}')" class="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium {{ $cls }} hover:opacity-80">{{ $label }}{{ $mode ? ' · '.$mode : '' }}</button>
+                                                        @endif
                                                     @endforeach
                                                 </div>
                                             @else
