@@ -58,7 +58,7 @@ new #[Title('Dashboard')] class extends Component {
     {
         $this->teacher = auth()->user()->teacher;
         $this->yearId = app(AcademicYearService::class)->getActiveYearId();
-        $this->todayLabel = now()->locale(config('app.locale'))->translatedFormat('l, d \de F \de Y');
+        $this->todayLabel = now()->locale(config('app.locale'))->translatedFormat('l, d \d\e F Y');
 
         if (! $this->teacher || ! $this->yearId) {
             return;
