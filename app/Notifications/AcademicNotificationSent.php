@@ -38,25 +38,21 @@ class AcademicNotificationSent extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $notification = $this->academicNotification;
-        $student = $notification->student?->user?->fullname ?? '-';
-        $teacher = $notification->teacher?->user?->fullname ?? '-';
-        $appointmentDate = $notification->appointment_date?->format('d/m/Y');
-        $appointmentTime = $notification->appointment_time?->format('H:i');
+        $data = $this->toDatabase($notifiable);
 
         $mail = (new MailMessage)
-            ->subject('Notificación Académica - '.$notification->code)
+            ->subject('Notificación Académica - '.$data['code'])
             ->greeting('Estimado(a) representante,')
-            ->line('Estudiante: '.$student)
-            ->line('Docente: '.$teacher);
+            ->line('Estudiante: '.$data['student_name'])
+            ->line('Docente: '.$data['teacher_name']);
 
-        if ($appointmentDate) {
-            $mail->line('Fecha de citación: '.$appointmentDate.($appointmentTime ? ' '.$appointmentTime : ''));
+        if ($data['appointment_date']) {
+            $mail->line('Fecha de citación: '.$data['appointment_date'].($data['appointment_time'] ? ' '.$data['appointment_time'] : ''));
         }
 
         $mail->line('Mensaje:')
-            ->line((string) $notification->message)
-            ->line('Código: '.$notification->code);
+            ->line((string) $data['message'])
+            ->line('Código: '.$data['code']);
 
         return $mail;
     }
