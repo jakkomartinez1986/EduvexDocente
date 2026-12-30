@@ -686,7 +686,8 @@ new #[Title('Administración de Notificaciones')] class extends Component
             return false;
         }
 
-        $this->dispatch('openUrls', urls: $urls);
+        $encoded = json_encode($urls, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $this->js("JSON.parse('".addslashes((string) $encoded)."').forEach((url, i) => setTimeout(() => window.open(url, '_blank'), i * 250));");
 
         return 'manual_opened';
     }
