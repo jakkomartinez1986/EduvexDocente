@@ -549,35 +549,47 @@ new #[Title('Administración de Notificaciones')] class extends Component
         $notification = AcademicNotification::with(['channels', 'student.representatives.user', 'teacher.user'])->findOrFail($id);
 
         $channelRecord = $notification->channels->firstWhere('channel', $channel);
-
-        if (!$channelRecord) {
+        if (! $channelRecord) {
             Flux::toast(variant: 'danger', text: __('Canal no encontrado.'));
             return;
         }
 
-        $sent = match ($channel) {
-            'sistema' => $this->dispatchSystemNotification($notification),
-            'email' => $this->sendEmailNotification($notification),
-            'impresa' => $this->sendPrintedNotification($notification),
-            'whatsapp' => $this->sendWhatsAppNotification($notification),
-            'telegram' => $this->sendTelegramNotification($notification),
-            default => false,
-        };
+        try {
+            $result = match ($channel) {
+                'sistema' => $this->dispatchSystemNotification($notification),
+                'email' => $this->sendEmailNotification($notification),
+                'impresa' => $this->sendPrintedNotification($notification),
+                'whatsapp' => $this->sendWhatsAppNotification($notification),
+                'telegram' => $this->sendTelegramNotification($notification),
+                default => false,
+            };
+        } catch (\Throwable $e) {
+            report($e);
+            $channelRecord->update(['status' => 'failed', 'sent_at' => null]);
+            Flux::toast(variant: 'danger', text: __('No se pudo enviar por ').$channel.': '.$e->getMessage());
+            return;
+        }
 
-        if (! $sent) {
+        if (! $result) {
+            $channelRecord->update(['status' => 'failed', 'sent_at' => null]);
             return;
         }
 
         $now = now();
-
-        $channelRecord->update(['status' => 'sent', 'sent_at' => $now]);
+        $status = is_string($result) ? $result : 'sent';
+        $channelRecord->update(['status' => $status, 'sent_at' => in_array($status, ['sent', 'manual_opened', 'queued'], true) ? $now : null]);
         $notification->update(['sent_at' => $notification->sent_at ?? $now]);
 
         if (in_array($channel, [ChannelConfiguration::CHANNEL_WHATSAPP, ChannelConfiguration::CHANNEL_TELEGRAM], true)) {
             ChannelStatusService::forget($channel);
         }
 
-        Flux::toast(variant: 'success', text: __('Notificación enviada por ') . $channel . '.');
+        $label = match ($status) {
+            'manual_opened' => __('WhatsApp abierto para envío manual.'),
+            'queued' => __('Notificación en cola de envío por ').$channel.'.',
+            default => __('Notificación enviada por ').$channel.'.',
+        };
+        Flux::toast(variant: 'success', text: $label);
     }
 
     protected function dispatchSystemNotification(AcademicNotification $notification): bool
@@ -585,7 +597,14 @@ new #[Title('Administración de Notificaciones')] class extends Component
         $representative = Representative::where('student_id', $notification->student_id)->first();
 
         if ($representative && $representative->user) {
-            Notification::send($representative->user, new AcademicNotificationSent($notification));
+            try {
+                Notification::send($representative->user, new AcademicNotificationSent($notification));
+            } catch (\Throwable $e) {
+                report($e);
+                Flux::toast(variant: 'danger', text: __('No se pudo enviar la notificación del sistema: ').$e->getMessage());
+
+                return false;
+            }
         }
 
         return true;
@@ -601,9 +620,16 @@ new #[Title('Administración de Notificaciones')] class extends Component
             return false;
         }
 
-        Notification::send($representative->user, new AcademicNotificationSent($notification));
+        try {
+            Notification::send($representative->user, new AcademicNotificationSent($notification));
 
-        return true;
+            return true;
+        } catch (\Throwable $e) {
+            report($e);
+            Flux::toast(variant: 'danger', text: __('No se pudo enviar el correo: ').$e->getMessage());
+
+            return false;
+        }
     }
 
     protected function sendPrintedNotification(AcademicNotification $notification): bool
@@ -633,35 +659,43 @@ new #[Title('Administración de Notificaciones')] class extends Component
             ->all();
     }
 
-    protected function sendWhatsAppNotification(AcademicNotification $notification): bool
+    protected function sendWhatsAppNotification(AcademicNotification $notification): bool|string
     {
         $phones = $this->representativePhones($notification);
 
         if ($phones === []) {
-            Flux::toast(variant: 'warning', text: __('Ningún representante tiene celular registrado.'));
+            Flux::toast(variant: 'warning', text: __('Ning?n representante tiene celular registrado.'));
 
             return false;
         }
 
+        $message = trim((string) $notification->message);
+
         if (app(ChannelStatusService::class)->apiAvailable(ChannelConfiguration::CHANNEL_WHATSAPP)) {
             foreach ($phones as $phone) {
-                SendChannelMessageJob::dispatch(ChannelConfiguration::CHANNEL_WHATSAPP, $phone, (string) $notification->message);
+                SendChannelMessageJob::dispatch(ChannelConfiguration::CHANNEL_WHATSAPP, $phone, $message);
             }
 
-            return true;
+            return 'queued';
         }
 
-        $urls = app(WaMeLinkService::class)->buildLinks($phones, (string) $notification->message);
+        $urls = app(WaMeLinkService::class)->buildLinks($phones, $message);
+        if ($urls === []) {
+            Flux::toast(variant: 'warning', text: __('No se pudo generar el enlace de WhatsApp.'));
 
-        $this->dispatch('openUrls', urls: $urls);
+            return false;
+        }
 
-        return true;
+        $encoded = json_encode($urls, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $this->js("JSON.parse('".addslashes((string) $encoded)."').forEach((url, i) => setTimeout(() => window.open(url, '_blank'), i * 250));");
+
+        return 'manual_opened';
     }
 
-    protected function sendTelegramNotification(AcademicNotification $notification): bool
+    protected function sendTelegramNotification(AcademicNotification $notification): bool|string
     {
         if (! app(ChannelStatusService::class)->apiAvailable(ChannelConfiguration::CHANNEL_TELEGRAM)) {
-            Flux::toast(variant: 'warning', text: __('El canal Telegram no está habilitado o le faltan credenciales.'));
+            Flux::toast(variant: 'warning', text: __('El canal Telegram no est? habilitado o le faltan credenciales.'));
 
             return false;
         }
@@ -674,7 +708,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
             ->values();
 
         if ($chatIds->isEmpty()) {
-            Flux::toast(variant: 'warning', text: __('Ningún representante tiene un chat de Telegram vinculado.'));
+            Flux::toast(variant: 'warning', text: __('Ning?n representante tiene un chat de Telegram vinculado.'));
 
             return false;
         }
@@ -683,7 +717,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
             SendChannelMessageJob::dispatch(ChannelConfiguration::CHANNEL_TELEGRAM, $chatId, (string) $notification->message);
         }
 
-        return true;
+        return 'queued';
     }
 
     public function openAttendanceModal(int $id): void
@@ -976,8 +1010,7 @@ new #[Title('Administración de Notificaciones')] class extends Component
                                             variant="ghost"
                                             icon="paper-airplane"
                                             wire:click="sendChannel({{ $notification->id }}, 'telegram')"
-                                            :disabled="! $this->channelStatuses['telegram']['api_available']"
-                                            title="{{ $this->channelStatuses['telegram']['api_available'] ? __('Enviar por Telegram') : __('Telegram no configurado') }}"
+                                            title="{{ $this->channelStatuses['telegram']['api_available'] ? __('Enviar por Telegram') : __('Enviar por Telegram (requiere API)') }}"
                                         />
                                         <flux:button size="xs" variant="ghost" icon="user-check" wire:click="openAttendanceModal({{ $notification->id }})" title="{{ __('Asistencia del representante') }}" />
                                     </div>
