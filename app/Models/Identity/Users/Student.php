@@ -17,6 +17,7 @@ use App\Models\Incidents\IncidentReport;
 use App\Models\Management\Enrollments\StudentEnrollment;
 use App\Models\StudentManagement\Academics\AcademicNotification;
 use App\Models\StudentManagement\Academics\HomeworkPending;
+use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\TeacherManagement\Attendances\Attendance;
 use App\Models\TeacherManagement\Attendances\AttendanceSummary;
 use App\Models\User;
@@ -28,6 +29,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -137,6 +139,32 @@ class Student extends Model
         $query->whereHas('enrollments', fn (Builder $query): Builder => $query->active()
             ->where('grade_id', $gradeId)
             ->where('year_id', $yearId));
+    }
+
+    /**
+     * Estudiantes únicos con matrícula activa del año en los grados donde el
+     * docente tiene horarios activos (compartido por Mis Estudiantes y el panel).
+     *
+     * @param  Builder<Student>  $query
+     */
+    #[Scope]
+    protected function inTeacherActiveGrades(Builder $query, int $teacherId, int $yearId): void
+    {
+        $activeGradeIds = ClassSchedule::query()
+            ->select('grade_id')
+            ->where('teacher_id', $teacherId)
+            ->where('year_id', $yearId)
+            ->where('is_active', true)
+            ->whereNotNull('grade_id');
+
+        $query->whereExists(function (QueryBuilder $subQuery) use ($activeGradeIds, $yearId): void {
+            $subQuery->selectRaw('1')
+                ->from('student_enrollments')
+                ->whereColumn('student_enrollments.student_id', 'students.id')
+                ->where('student_enrollments.year_id', $yearId)
+                ->where('student_enrollments.status', 'active')
+                ->whereIn('student_enrollments.grade_id', $activeGradeIds);
+        });
     }
 
     public function representatives(): HasMany
