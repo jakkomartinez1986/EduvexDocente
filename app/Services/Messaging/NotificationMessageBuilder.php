@@ -18,16 +18,14 @@ class NotificationMessageBuilder
      */
     public function whatsappMessage(AcademicNotification $notification, ?Representative $representative): string
     {
-        $lines = [];
-
         $representativeName = $representative !== null ? data_get($representative, 'user.full_name') : null;
+        $greeting = ($representativeName ? 'Estimado(a) '.$representativeName : 'Estimado(a) representante').':';
 
-        $lines[] = ($representativeName ? 'Estimado(a) '.$representativeName : 'Estimado(a) representante').':';
-        $lines[] = '';
-        $lines[] = 'Le compartimos la notificación '.$notification->code.' correspondiente al estudiante '.(data_get($notification, 'student.user.fullname') ?? '-').'.';
-        $lines[] = '';
-        $lines[] = 'Adjunto encontrará el documento PDF con el detalle.';
+        $message = trim((string) $notification->message);
+        if ($message === '') {
+            $message = 'Le compartimos la notificación '.$notification->code.' correspondiente al estudiante '.(data_get($notification, 'student.user.fullname') ?? '-').'.';
+        }
 
-        return implode("\n", $lines);
+        return $greeting."\n\n".$message."\n\nCódigo: ".$notification->code;
     }
 }
