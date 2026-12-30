@@ -572,7 +572,10 @@ test('enviar por whatsapp sin api abre el enlace manual de whatsapp web', functi
 
     $this->actingAs(filtersAdminUser());
 
-    filterComponent()
-        ->call('sendChannel', $notificationId, 'whatsapp')
-        ->assertDispatched('openUrls', fn (string $name, array $params): bool => str_starts_with($params['urls'][0], 'https://wa.me/593991234567?text='));
+    $component = filterComponent();
+    $component->call('sendChannel', $notificationId, 'whatsapp');
+
+    $js = collect($component->effects['xjs'] ?? [])->pluck('expression')->implode("\n");
+    expect($js)->toContain('https://wa.me/593991234567?text=')
+        ->and($js)->toContain('window.open');
 });
