@@ -537,7 +537,7 @@ new #[Title('Libro de Incidencias de Tutoría')] class extends Component
 
                 $this->showNotificationModal = false;
         $this->dispatchAfterNotificationCreated($notification);
-        Flux::toast(variant: 'success', text: __('Notificación generada correctamente. C?digo: ').$code);
+        Flux::toast(variant: 'success', text: __('Notificación generada correctamente. Código: ').$code);
     }
 
 

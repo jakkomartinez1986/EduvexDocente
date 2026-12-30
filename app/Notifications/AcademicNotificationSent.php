@@ -45,18 +45,18 @@ class AcademicNotificationSent extends Notification
         $appointmentTime = $notification->appointment_time?->format('H:i');
 
         $mail = (new MailMessage)
-            ->subject('Notificación Acad?mica - '.$notification->code)
+            ->subject('Notificación Académica - '.$notification->code)
             ->greeting('Estimado(a) representante,')
             ->line('Estudiante: '.$student)
             ->line('Docente: '.$teacher);
 
         if ($appointmentDate) {
-            $mail->line('Fecha de citaci?n: '.$appointmentDate.($appointmentTime ? ' '.$appointmentTime : ''));
+            $mail->line('Fecha de citación: '.$appointmentDate.($appointmentTime ? ' '.$appointmentTime : ''));
         }
 
         $mail->line('Mensaje:')
             ->line((string) $notification->message)
-            ->line('C?digo: '.$notification->code);
+            ->line('Código: '.$notification->code);
 
         return $mail;
     }
