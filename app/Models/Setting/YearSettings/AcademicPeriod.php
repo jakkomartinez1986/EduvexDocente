@@ -16,12 +16,12 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $year_id
  * @property string $trimester_name
- * @property string $start_date
- * @property string $end_date
- * @property Carbon|null $exam_start_date
- * @property Carbon|null $exam_end_date
- * @property Carbon|null $grading_open_date
- * @property Carbon|null $grading_close_date
+ * @property CarbonInterface $start_date
+ * @property CarbonInterface $end_date
+ * @property CarbonInterface|null $exam_start_date
+ * @property CarbonInterface|null $exam_end_date
+ * @property CarbonInterface|null $grading_open_date
+ * @property CarbonInterface|null $grading_close_date
  * @property bool $is_supletorio
  * @property int $status
  * @property Carbon|null $created_at
@@ -71,21 +71,20 @@ class AcademicPeriod extends Model
 
     public function isInCourse(?CarbonInterface $date = null): bool
     {
-        $today = ($date ? Carbon::instance($date)->toDateString() : now()->toDateString());
+        $today = $date ? Carbon::instance($date)->startOfDay() : now()->startOfDay();
 
-        return $today >= $this->start_date->toDateString()
-            && $today <= $this->end_date->toDateString();
+        return $today->gte($this->start_date) && $today->lte($this->end_date);
     }
 
     public function phaseLabel(?CarbonInterface $date = null): string
     {
-        $today = ($date ? Carbon::instance($date)->toDateString() : now()->toDateString());
+        $today = $date ? Carbon::instance($date)->startOfDay() : now()->startOfDay();
 
-        if ($today < $this->start_date->toDateString()) {
+        if ($today->lt($this->start_date)) {
             return 'Próximo';
         }
 
-        if ($today > $this->end_date->toDateString()) {
+        if ($today->gt($this->end_date)) {
             return 'Finalizado';
         }
 
@@ -105,11 +104,11 @@ class AcademicPeriod extends Model
     {
         $today = $date ? Carbon::instance($date)->startOfDay() : now()->startOfDay();
 
-        if ($today->toDateString() <= $this->start_date->toDateString()) {
+        if ($today->lte($this->start_date)) {
             return 0;
         }
 
-        if ($today->toDateString() >= $this->end_date->toDateString()) {
+        if ($today->gte($this->end_date)) {
             return 100;
         }
 
@@ -179,10 +178,9 @@ class AcademicPeriod extends Model
             return $this->isActive();
         }
 
-        $now = now()->toDateString();
+        $now = now()->startOfDay();
 
-        return $now >= $this->grading_open_date->toDateString()
-            && $now <= $this->grading_close_date->toDateString();
+        return $now->gte($this->grading_open_date) && $now->lte($this->grading_close_date);
     }
 
     public function isGradingPast(): bool
@@ -191,6 +189,6 @@ class AcademicPeriod extends Model
             return ! $this->isActive();
         }
 
-        return now()->toDateString() > $this->grading_close_date->toDateString();
+        return now()->startOfDay()->gt($this->grading_close_date);
     }
 }

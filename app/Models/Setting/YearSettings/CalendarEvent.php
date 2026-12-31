@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Setting\YearSettings;
 
 use App\Enums\CalendarEventCategory;
+use Carbon\CarbonInterface;
 use Database\Factories\Setting\YearSettings\CalendarEventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,8 +21,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $trimester_id
  * @property string $title
  * @property CalendarEventCategory $category
- * @property Carbon $start_date
- * @property Carbon $end_date
+ * @property CarbonInterface $start_date
+ * @property CarbonInterface $end_date
  * @property string|null $description
  * @property string|null $location
  * @property bool $is_non_working

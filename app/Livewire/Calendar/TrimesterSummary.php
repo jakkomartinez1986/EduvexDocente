@@ -80,29 +80,29 @@ class TrimesterSummary extends Component
         $examLabel = 'Por definir';
         if ($period->exam_start_date && $period->exam_end_date) {
             $examLabel = $this->rangeLabel(
-                $period->exam_start_date->toDateString(),
-                $period->exam_end_date->toDateString(),
+                CarbonImmutable::parse($period->exam_start_date)->toDateString(),
+                CarbonImmutable::parse($period->exam_end_date)->toDateString(),
             );
         } elseif ($period->exam_start_date) {
-            $examLabel = 'Desde '.$period->exam_start_date->locale('es')->translatedFormat('j \d\e M Y');
+            $examLabel = 'Desde '.$this->formatEs(CarbonImmutable::parse($period->exam_start_date), 'j \\d\\e M Y');
         }
 
         return [
             'id' => (int) $period->id,
             'name' => $period->trimester_name,
             'range_label' => $this->rangeLabel(
-                $period->start_date->toDateString(),
-                $period->end_date->toDateString(),
+                CarbonImmutable::parse($period->start_date)->toDateString(),
+                CarbonImmutable::parse($period->end_date)->toDateString(),
             ),
-            'start_label' => $period->start_date->locale('es')->translatedFormat('j \d\e M'),
-            'end_label' => $period->end_date->locale('es')->translatedFormat('j \d\e M Y'),
+            'start_label' => $this->formatEs(CarbonImmutable::parse($period->start_date), 'j \\d\\e M'),
+            'end_label' => $this->formatEs(CarbonImmutable::parse($period->end_date), 'j \\d\\e M Y'),
             'phase_label' => $period->phaseLabel($today),
             'phase_color' => $period->phaseColor($today),
             'in_course' => $period->isInCourse($today),
             'progress' => $period->progressPercentage($today),
             'milestone' => $milestone,
             'milestone_date_label' => $milestone !== null
-                ? CarbonImmutable::parse($milestone['date'])->locale('es')->translatedFormat('j \d\e M')
+                ? $this->formatEs(CarbonImmutable::parse((string) $milestone['date']), 'j \\d\\e M')
                 : null,
             'exam_label' => $examLabel,
             'grading_label' => $gradingLabel,
@@ -120,8 +120,8 @@ class TrimesterSummary extends Component
             return ['Sin fechas configuradas', 'Por definir', 'zinc'];
         }
 
-        $openStr = $period->grading_open_date->toDateString();
-        $closeStr = $period->grading_close_date->toDateString();
+        $openStr = CarbonImmutable::parse($period->grading_open_date)->toDateString();
+        $closeStr = CarbonImmutable::parse($period->grading_close_date)->toDateString();
         $todayStr = $today->toDateString();
         $label = $this->rangeLabel($openStr, $closeStr);
 
@@ -142,20 +142,30 @@ class TrimesterSummary extends Component
         $endDate = CarbonImmutable::parse($end);
 
         if ($start === $end) {
-            return $startDate->locale('es')->translatedFormat('j \d\e M Y');
+            return $this->formatEs($startDate, 'j \\d\\e M Y');
         }
 
-        return $startDate->locale('es')->translatedFormat('j M').' – '.$endDate->locale('es')->translatedFormat('j M Y');
+        return $this->formatEs($startDate, 'j M').' - '.$this->formatEs($endDate, 'j M Y');
     }
 
+    /**
+     * @param  array<string, mixed>  $item
+     */
     private function itemDateLabel(array $item): string
     {
-        $start = CarbonImmutable::parse($item['start_date'])->locale('es');
+        $start = CarbonImmutable::parse((string) $item['start_date']);
 
         if (! ($item['is_multiday'] ?? false)) {
-            return $start->translatedFormat('j M');
+            return $this->formatEs($start, 'j M');
         }
 
-        return $start->translatedFormat('j M').' – '.CarbonImmutable::parse($item['end_date'])->locale('es')->translatedFormat('j M');
+        return $this->formatEs($start, 'j M').' - '.$this->formatEs(CarbonImmutable::parse((string) $item['end_date']), 'j M');
+    }
+
+    private function formatEs(CarbonImmutable $date, string $format): string
+    {
+        $localized = $date->locale('es');
+
+        return $localized instanceof CarbonImmutable ? $localized->translatedFormat($format) : $date->translatedFormat($format);
     }
 }

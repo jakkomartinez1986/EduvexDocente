@@ -8,6 +8,7 @@ use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\Setting\YearSettings\CalendarDay;
 use App\Models\Setting\YearSettings\CalendarEvent;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -88,7 +89,7 @@ class CalendarEventService
             ->whereDate('date', '>=', $from)
             ->whereDate('date', '<=', $to)
             ->get()
-            ->keyBy(fn (CalendarDay $day): string => $day->date->toDateString());
+            ->keyBy(fn (CalendarDay $day): string => CarbonImmutable::parse($day->date)->toDateString());
 
         $nonWorkingEvents = CalendarEvent::query()
             ->where('year_id', $yearId)
@@ -110,8 +111,8 @@ class CalendarEventService
             }
 
             $covering = $nonWorkingEvents->first(
-                fn (CalendarEvent $event): bool => $dateStr >= $event->start_date->toDateString()
-                    && $dateStr <= $event->end_date->toDateString()
+                fn (CalendarEvent $event): bool => $dateStr >= CarbonImmutable::parse($event->start_date)->toDateString()
+                    && $dateStr <= CarbonImmutable::parse($event->end_date)->toDateString()
             );
 
             $existing = $existingDays->get($dateStr);
@@ -192,11 +193,14 @@ class CalendarEventService
         }
 
         $yearId = (int) ($data['year_id'] ?? $current?->year_id ?? 0);
-        $startDate = $data['start_date'] ?? $current?->start_date?->toDateString();
+        $startValue = $data['start_date'] ?? $current?->start_date;
+        $startDate = $startValue instanceof CarbonInterface
+            ? $startValue->toDateString()
+            : (is_string($startValue) && $startValue !== '' ? $startValue : null);
 
         if ($yearId > 0 && empty($data['trimester_id']) && $startDate !== null) {
             $trimester = $this->findTrimesterForDate($yearId, $startDate);
-            $data['trimester_id'] = $trimester?->id;
+            $data['trimester_id'] = $trimester?->id ?? null;
         }
 
         return $data;

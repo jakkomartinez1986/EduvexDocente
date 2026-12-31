@@ -7,6 +7,7 @@ namespace Database\Factories\Setting\YearSettings;
 use App\Enums\CalendarEventCategory;
 use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\Setting\YearSettings\CalendarEvent;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -59,8 +60,8 @@ class CalendarEventFactory extends Factory
         return $this->state(fn (): array => [
             'year_id' => $period->year_id,
             'trimester_id' => $period->id,
-            'start_date' => $period->start_date->copy()->addDays(5)->toDateString(),
-            'end_date' => $period->start_date->copy()->addDays(5)->toDateString(),
+            'start_date' => CarbonImmutable::parse($period->start_date)->addDays(5)->toDateString(),
+            'end_date' => CarbonImmutable::parse($period->start_date)->addDays(5)->toDateString(),
         ]);
     }
 }

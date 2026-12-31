@@ -28,6 +28,7 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
  */
 class CalendarEventsImport implements ToCollection, WithHeadingRow
 {
+    /** @var array<int, array<string, mixed>> */
     protected array $rows = [];
 
     protected int $totalRows = 0;
@@ -156,14 +157,14 @@ class CalendarEventsImport implements ToCollection, WithHeadingRow
                         throw new \InvalidArgumentException('El trimestre "'.$trimesterRaw.'" no existe en el año lectivo seleccionado.');
                     }
                 } else {
-                    $startStr = $start->toDateString();
+                    $startStr = $start->format('Y-m-d');
                     $trimester = $trimesters->first(
                         fn (AcademicPeriod $t): bool => $startStr >= $t->start_date->toDateString() && $startStr <= $t->end_date->toDateString()
                     );
                 }
 
-                $startStr = $start->toDateString();
-                $endStr = $end->toDateString();
+                $startStr = $start->format('Y-m-d');
+                $endStr = $end->format('Y-m-d');
 
                 $exists = CalendarEvent::query()
                     ->where('year_id', $this->yearId)
@@ -175,7 +176,7 @@ class CalendarEventsImport implements ToCollection, WithHeadingRow
                 $rowData['start_date'] = $startStr;
                 $rowData['end_date'] = $endStr;
                 $rowData['category_label'] = $category->label();
-                $rowData['trimester_name'] = $trimester?->trimester_name ?? '';
+                $rowData['trimester_name'] = $trimester instanceof AcademicPeriod ? $trimester->trimester_name : '';
                 $rowData['is_non_working'] = $isNonWorking ? 'SI' : 'NO';
                 $rowData['status'] = $exists ? 'actualizar' : 'nuevo';
 
@@ -231,6 +232,7 @@ class CalendarEventsImport implements ToCollection, WithHeadingRow
         });
     }
 
+    /** @return array<int, array<string, mixed>> */
     public function getRows(): array
     {
         return $this->rows;

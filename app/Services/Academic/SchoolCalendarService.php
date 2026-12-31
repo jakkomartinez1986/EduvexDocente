@@ -182,7 +182,7 @@ class SchoolCalendarService
             ->whereDate('date', '<=', $to->toDateString())
             ->get(['date', 'activity'])
             ->mapWithKeys(fn (CalendarDay $day): array => [
-                $day->date->toDateString() => [
+                CarbonImmutable::parse($day->date)->toDateString() => [
                     'activity' => $day->activity,
                     'is_holiday' => true,
                 ],
@@ -205,10 +205,13 @@ class SchoolCalendarService
             ? CarbonImmutable::instance($from)->startOfDay()
             : CarbonImmutable::now()->startOfDay();
 
-        return $this->itemsForRange($yearId, $today, $today->addDays(180))
+        /** @var Collection<int, array<string, mixed>> $upcoming */
+        $upcoming = $this->itemsForRange($yearId, $today, $today->addDays(180))
             ->filter(fn (array $item): bool => $item['end_date'] >= $today->toDateString())
             ->take($limit)
             ->values();
+
+        return $upcoming;
     }
 
     /**
@@ -246,7 +249,7 @@ class SchoolCalendarService
                         'message' => sprintf(
                             '%s: exámenes hasta el %s.',
                             $period->trimester_name,
-                            $period->exam_end_date->locale('es')->translatedFormat('j \d\e F'),
+                            CarbonImmutable::parse((string) $period->exam_end_date)->locale('es')->translatedFormat('j \d\e F'),
                         ),
                     ];
                 }
@@ -268,7 +271,7 @@ class SchoolCalendarService
                             'message' => sprintf(
                                 '%s cierra el %s (%s).',
                                 $period->trimester_name,
-                                $closeDate->locale('es')->translatedFormat('j \d\e F'),
+                                CarbonImmutable::parse($closeDate)->locale('es')->translatedFormat('j \d\e F'),
                                 $daysLeft === 0 ? 'hoy' : ($daysLeft === 1 ? 'queda 1 día' : "quedan {$daysLeft} días"),
                             ),
                         ];
@@ -285,12 +288,12 @@ class SchoolCalendarService
      */
     public static function eventItem(CalendarEvent $event): array
     {
-        $category = $event->category instanceof CalendarEventCategory
-            ? $event->category
-            : CalendarEventCategory::from($event->category);
+        $category = $event->category;
 
-        $start = $event->start_date->toDateString();
-        $end = $event->end_date->toDateString();
+        $start = CarbonImmutable::parse($event->start_date)->toDateString();
+        $end = CarbonImmutable::parse($event->end_date)->toDateString();
+
+        $trimester = $event->trimester;
 
         return [
             'key' => 'event-'.$event->id,
@@ -299,7 +302,7 @@ class SchoolCalendarService
             'id' => (int) $event->id,
             'title' => $event->title,
             'full_title' => $event->title,
-            'subtitle' => $event->trimester?->trimester_name ?? '',
+            'subtitle' => $trimester?->trimester_name ?? '',
             'start_date' => $start,
             'end_date' => $end,
             'is_multiday' => $start !== $end,
@@ -310,7 +313,7 @@ class SchoolCalendarService
             'icon' => $category->icon(),
             'is_non_working' => (bool) $event->is_non_working,
             'trimester_id' => $event->trimester_id !== null ? (int) $event->trimester_id : null,
-            'trimester_name' => $event->trimester?->trimester_name,
+            'trimester_name' => $trimester?->trimester_name,
             'description' => $event->description,
             'location' => $event->location,
             'is_derived' => false,
