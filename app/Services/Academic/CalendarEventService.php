@@ -149,12 +149,14 @@ class CalendarEventService
                     $periods ??= $this->yearPeriods($yearId);
                     $trimester = $this->matchPeriod($periods, $dateStr);
 
+                    $monthLocalized = $cursor->locale('es');
+
                     CalendarDay::create([
                         'year_id' => $yearId,
                         'trimester_id' => $trimester?->id,
                         'period' => $trimester !== null ? mb_substr($trimester->trimester_name, 0, 20) : null,
                         'date' => $dateStr,
-                        'month_name' => mb_strtoupper($cursor->locale('es')->translatedFormat('F')),
+                        'month_name' => mb_strtoupper($monthLocalized instanceof CarbonImmutable ? $monthLocalized->translatedFormat('F') : $cursor->translatedFormat('F')),
                         'day_name' => $this->dayName($cursor->dayOfWeekIso),
                         'week' => $cursor->weekOfYear,
                         'day_number' => $cursor->day,
@@ -192,7 +194,8 @@ class CalendarEventService
             $data['end_date'] = $data['start_date'];
         }
 
-        $yearId = (int) ($data['year_id'] ?? $current?->year_id ?? 0);
+        $currentYearId = $current instanceof CalendarEvent ? $current->year_id : 0;
+        $yearId = (int) ($data['year_id'] ?? $currentYearId);
         $startValue = $data['start_date'] ?? $current?->start_date;
         $startDate = $startValue instanceof CarbonInterface
             ? $startValue->toDateString()
@@ -200,7 +203,7 @@ class CalendarEventService
 
         if ($yearId > 0 && empty($data['trimester_id']) && $startDate !== null) {
             $trimester = $this->findTrimesterForDate($yearId, $startDate);
-            $data['trimester_id'] = $trimester?->id ?? null;
+            $data['trimester_id'] = $trimester instanceof AcademicPeriod ? $trimester->id : null;
         }
 
         return $data;
