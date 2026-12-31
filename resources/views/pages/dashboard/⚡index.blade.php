@@ -432,10 +432,15 @@ new #[Title('Dashboard')] class extends Component {
 
 <div>
         @if (! $this->teacher || ! $this->yearId)
-            <div class="text-center py-16 text-zinc-400 rounded-xl border border-zinc-200 dark:border-zinc-700">
-                <flux:icon.academic-cap class="mx-auto mb-4 size-12 text-zinc-300 dark:text-zinc-600" />
-                <p class="text-base font-semibold">{{ __('No se pudo cargar el dashboard') }}</p>
-                <p class="text-sm text-zinc-400 mt-1">{{ __('No se encontró un docente asociado a su usuario o un año lectivo activo.') }}</p>
+            <div class="mb-6 px-6 py-5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-zinc-900 dark:to-zinc-800">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div>
+                        <flux:heading size="xl">{{ __('Bienvenido/a') }}</flux:heading>
+                        <div class="flex items-center gap-3 mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+                            <span>{{ $todayLabel }}</span>
+                        </div>
+                    </div>
+                </div>
             </div>
         @else
             {{-- Section 1: Welcome banner --}}
@@ -622,5 +627,7 @@ new #[Title('Dashboard')] class extends Component {
                 </div>
             </flux:card>
         @endif
+
+        <livewire:calendar.trimester-summary :year-id="$this->yearId" />
     </div>
 </div>

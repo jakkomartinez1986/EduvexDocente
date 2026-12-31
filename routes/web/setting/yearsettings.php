@@ -6,26 +6,32 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // ── Con. Año Esc: Año de Gestion ──
     Route::prefix('system/settings/years')->name('admin.settings.years.')->group(function () {
         Route::livewire('/', 'pages::system.settings.year.scolar-years.index')->name('index');
-        Route::livewire('/create', 'pages::system.settings.year.scolar-years.create')->name('create');
+        Route::middleware('role:ADMIN|SUPER-ADMIN')->group(function () {
+            Route::livewire('/create', 'pages::system.settings.year.scolar-years.create')->name('create');
+            Route::livewire('/{id}/edit', 'pages::system.settings.year.scolar-years.edit')->name('edit');
+        });
         Route::livewire('/{id}', 'pages::system.settings.year.scolar-years.show')->name('show');
-        Route::livewire('/{id}/edit', 'pages::system.settings.year.scolar-years.edit')->name('edit');
     });
 
     // ── Con. Año Esc: Periodos ──
     Route::prefix('system/settings/trimesters')->name('admin.settings.trimesters.')->group(function () {
         Route::livewire('/', 'pages::system.settings.year.academic-periods.index')->name('index');
-        Route::livewire('/create', 'pages::system.settings.year.academic-periods.create')->name('create');
+        Route::middleware('role:ADMIN|SUPER-ADMIN')->group(function () {
+            Route::livewire('/create', 'pages::system.settings.year.academic-periods.create')->name('create');
+            Route::livewire('/{id}/edit', 'pages::system.settings.year.academic-periods.edit')->name('edit');
+        });
         Route::livewire('/{id}', 'pages::system.settings.year.academic-periods.show')->name('show');
-        Route::livewire('/{id}/edit', 'pages::system.settings.year.academic-periods.edit')->name('edit');
     });
 
     // ── Con. Año Esc: Calendario Escolar ──
     Route::prefix('system/settings/calendar-scolars')->name('admin.settings.calendar-scolars.')->group(function () {
         Route::livewire('/', 'pages::system.settings.year.calendar-days.index')->name('index');
-        Route::livewire('/import', 'pages::system.settings.year.calendar-days.import')->name('import');
-        Route::livewire('/create', 'pages::system.settings.year.calendar-days.create')->name('create');
+        Route::middleware('role:ADMIN|SUPER-ADMIN')->group(function () {
+            Route::livewire('/import', 'pages::system.settings.year.calendar-days.import')->name('import');
+            Route::livewire('/create', 'pages::system.settings.year.calendar-days.create')->name('create');
+            Route::livewire('/{id}/edit', 'pages::system.settings.year.calendar-days.edit')->name('edit');
+        });
         Route::livewire('/{id}', 'pages::system.settings.year.calendar-days.show')->name('show');
-        Route::livewire('/{id}/edit', 'pages::system.settings.year.calendar-days.edit')->name('edit');
     });
 
     // ── Con. Año Esc: Conf. Calificaciones ──

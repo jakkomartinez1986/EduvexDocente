@@ -26,7 +26,10 @@ final class SaveAttendanceAction
         ?string $novedad = null,
         ?string $novedadType = null,
     ): void {
-        $calendarDay = CalendarDay::where('date', $date)->first();
+        $calendarDay = CalendarDay::query()
+            ->where('year_id', $yearId)
+            ->whereDate('date', $date)
+            ->first();
 
         $observationModel = ClassObservation::query()
             ->where('class_schedule_id', $scheduleId)

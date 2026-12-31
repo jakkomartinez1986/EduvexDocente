@@ -14,6 +14,11 @@ new #[Title('Detalle de Periodo Academico')] class extends Component {
         $this->periodId = $id;
     }
 
+    public function canManage(): bool
+    {
+        return (bool) auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']);
+    }
+
     public function getPeriodProperty(): AcademicPeriod
     {
         return AcademicPeriod::query()
@@ -29,9 +34,11 @@ new #[Title('Detalle de Periodo Academico')] class extends Component {
             <flux:text variant="subtle" class="mt-1">{{ __('Informacion completa del periodo') }}</flux:text>
         </div>
         <div class="flex gap-2">
-            <flux:button href="{{ route('admin.settings.trimesters.edit', $this->periodId) }}" wire:navigate variant="primary">
-                <flux:icon.pencil /> {{ __('Editar') }}
-            </flux:button>
+            @if ($this->canManage())
+                <flux:button href="{{ route('admin.settings.trimesters.edit', $this->periodId) }}" wire:navigate variant="primary">
+                    <flux:icon.pencil /> {{ __('Editar') }}
+                </flux:button>
+            @endif
             <flux:button href="{{ route('admin.settings.trimesters.index') }}" wire:navigate variant="ghost">
                 <flux:icon.arrow-left /> {{ __('Volver') }}
             </flux:button>
@@ -80,6 +87,14 @@ new #[Title('Detalle de Periodo Academico')] class extends Component {
                     <div>
                         <dt class="text-xs font-medium text-zinc-500 uppercase">{{ __('Fecha de Fin') }}</dt>
                         <dd class="mt-1 text-sm text-zinc-900 dark:text-zinc-100">{{ $this->period->end_date?->format('d/m/Y') }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-medium text-zinc-500 uppercase">{{ __('Inicio de Exámenes') }}</dt>
+                        <dd class="mt-1 text-sm text-zinc-900 dark:text-zinc-100">{{ $this->period->exam_start_date?->format('d/m/Y') ?? '—' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-medium text-zinc-500 uppercase">{{ __('Fin de Exámenes') }}</dt>
+                        <dd class="mt-1 text-sm text-zinc-900 dark:text-zinc-100">{{ $this->period->exam_end_date?->format('d/m/Y') ?? '—' }}</dd>
                     </div>
                     <div>
                         <dt class="text-xs font-medium text-zinc-500 uppercase">{{ __('Apertura de Calificaciones') }}</dt>

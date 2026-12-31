@@ -21,6 +21,8 @@ class AcademicPeriodFactory extends Factory
             'trimester_name' => $this->faker->unique()->randomElement(['Primer Trimestre', 'Segundo Trimestre', 'Tercer Trimestre']),
             'start_date' => now()->subDays(30)->toDateString(),
             'end_date' => now()->addDays(60)->toDateString(),
+            'exam_start_date' => now()->addDays(55)->toDateString(),
+            'exam_end_date' => now()->addDays(60)->toDateString(),
             'grading_open_date' => now()->subDays(30)->toDateString(),
             'grading_close_date' => now()->addDays(60)->toDateString(),
             'is_supletorio' => false,

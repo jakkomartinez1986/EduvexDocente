@@ -15,6 +15,8 @@ new #[Title('Editar Año Escolar')] class extends Component {
 
     public function mount(int $id): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->year = ScolarYear::findOrFail($id);
 
         $this->fill([
@@ -44,6 +46,8 @@ new #[Title('Editar Año Escolar')] class extends Component {
 
     public function update(): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->validate();
 
         $this->year->update([

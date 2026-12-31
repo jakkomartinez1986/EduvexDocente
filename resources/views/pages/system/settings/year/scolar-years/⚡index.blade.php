@@ -34,6 +34,8 @@ new #[Title('Años Escolares')] class extends Component {
 
     public function confirmToggle(int $id): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->dispatch('showConfirm',
             message: __('Esta seguro de cambiar el estado de este año escolar?'),
             eventName: 'execute-toggle-scolar-year',
@@ -52,6 +54,8 @@ new #[Title('Años Escolares')] class extends Component {
 
     public function toggleStatus(ScolarYear $year): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $year->status = $year->status === 1 ? 0 : 1;
         $year->save();
 

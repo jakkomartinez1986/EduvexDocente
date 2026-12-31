@@ -133,7 +133,10 @@ final class AttendanceService
         ?string $novedad = null,
         ?string $novedadType = null,
     ): void {
-        $calendarDay = CalendarDay::where('date', $date)->first();
+        $calendarDay = CalendarDay::query()
+            ->where('year_id', $yearId)
+            ->whereDate('date', $date)
+            ->first();
 
         $observationModel = ClassObservation::query()
             ->where('class_schedule_id', $scheduleId)
@@ -261,7 +264,10 @@ final class AttendanceService
         array $statuses,
         array $observations = [],
     ): void {
-        $calendarDay = CalendarDay::where('date', $date)->first();
+        $calendarDay = CalendarDay::query()
+            ->where('year_id', $yearId)
+            ->whereDate('date', $date)
+            ->first();
 
         $activeStatuses = [];
 
