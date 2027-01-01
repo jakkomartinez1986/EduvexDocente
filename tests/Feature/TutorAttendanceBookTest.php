@@ -149,7 +149,7 @@ test('el filtro de meses y el desglose por semana corresponden al trimestre sele
 
     $columns = collect($instance->getPeriodBreakdown()['columns']);
     expect($columns)->not->toBeEmpty()
-        ->and($columns->every(fn ($c) => str_contains($c['label'], ' · S')))->toBeTrue();
+        ->and($columns->every(fn ($c) => str_contains($c['label'], ' Â· S')))->toBeTrue();
 
     $studentBreakdown = collect($instance->getPeriodBreakdown()['students'])->firstWhere('code', 'TUT-DESG-1');
     expect(collect($studentBreakdown['columns'])->sum('i'))->toBe(1)
