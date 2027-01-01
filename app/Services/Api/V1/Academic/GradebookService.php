@@ -25,7 +25,6 @@ use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\User;
 use App\Services\AcademicYearService;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -229,8 +228,8 @@ final class GradebookService
             'trimester' => [
                 'id' => $period->id,
                 'trimester_name' => $period->trimester_name,
-                'start_date' => $period->start_date ? Carbon::parse($period->start_date)->toDateString() : null,
-                'end_date' => $period->end_date ? Carbon::parse($period->end_date)->toDateString() : null,
+                'start_date' => $period->start_date->toDateString(),
+                'end_date' => $period->end_date->toDateString(),
                 'is_supletorio' => (bool) $period->is_supletorio,
                 'is_grading_open' => $period->isGradingOpen(),
                 'is_grading_past' => $period->isGradingPast(),
