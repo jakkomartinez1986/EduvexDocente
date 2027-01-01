@@ -105,6 +105,7 @@ test('el libro de asistencias del tutor excluye estudiantes con cuenta inactiva'
 });
 
 test('el filtro de meses y el desglose por semana corresponden al trimestre seleccionado', function () {
+    $this->travelTo('2025-12-15 10:00:00');
     Cache::flush();
     School::factory()->create();
 
