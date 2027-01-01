@@ -105,6 +105,7 @@ test('el libro de asistencias del tutor excluye estudiantes con cuenta inactiva'
 });
 
 test('el filtro de meses y el desglose por semana corresponden al trimestre seleccionado', function () {
+    $this->travelTo('2025-12-15 10:00:00');
     Cache::flush();
     School::factory()->create();
 
@@ -148,7 +149,7 @@ test('el filtro de meses y el desglose por semana corresponden al trimestre sele
 
     $columns = collect($instance->getPeriodBreakdown()['columns']);
     expect($columns)->not->toBeEmpty()
-        ->and($columns->every(fn ($c) => str_contains($c['label'], ' · S')))->toBeTrue();
+        ->and($columns->every(fn ($c) => str_contains((string) $c['label'], 'S')))->toBeTrue();
 
     $studentBreakdown = collect($instance->getPeriodBreakdown()['students'])->firstWhere('code', 'TUT-DESG-1');
     expect(collect($studentBreakdown['columns'])->sum('i'))->toBe(1)

@@ -21,6 +21,11 @@ new #[Title('Crear Dia de Calendario')] class extends Component {
     public ?string $activity = null;
     public bool $is_holiday = false;
 
+    public function mount(): void
+    {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+    }
+
     public function getYearsProperty()
     {
         return ScolarYear::query()
@@ -92,6 +97,8 @@ new #[Title('Crear Dia de Calendario')] class extends Component {
 
     public function save(): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->validate();
 
         CalendarDay::create([

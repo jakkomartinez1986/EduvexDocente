@@ -89,7 +89,10 @@ final class AttendanceRegistrationService
             $studentIds = $this->enrolledStudentIds((int) $schedule->year_id, (int) $schedule->grade_id);
             $this->assertStudentsEnrolled((array) $validated['statuses'], $studentIds);
 
-            $calendarDay = CalendarDay::query()->whereDate('date', $date)->first();
+            $calendarDay = CalendarDay::query()
+                ->where('year_id', $schedule->year_id)
+                ->whereDate('date', $date)
+                ->first();
 
             $classObservation = $validated['observation'] ?? null;
             $classNovedad = $validated['novedad'] ?? null;

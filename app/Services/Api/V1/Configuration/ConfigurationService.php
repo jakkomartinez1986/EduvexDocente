@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Api\V1\Configuration;
 
 use App\Http\Resources\Api\V1\Setting\AcademicPeriodResource;
+use App\Http\Resources\Api\V1\Setting\CalendarEventResource;
 use App\Http\Resources\Api\V1\Setting\GradingSchemeResource;
 use App\Models\Identity\Users\Teacher;
 use App\Models\Setting\EducationalSettings\Area;
@@ -14,6 +15,7 @@ use App\Models\Setting\EducationalSettings\Shift;
 use App\Models\Setting\EducationalSettings\Subject;
 use App\Models\Setting\YearSettings\AcademicPeriod;
 use App\Models\Setting\YearSettings\CalendarDay;
+use App\Models\Setting\YearSettings\CalendarEvent;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
 use App\Models\TeacherManagement\Attendances\ClassObservation;
@@ -329,12 +331,19 @@ final class ConfigurationService
                 'year_id' => null,
                 'year_name' => null,
                 'days' => [],
+                'events' => [],
             ];
         }
 
         $days = CalendarDay::query()
             ->where('year_id', $year->id)
             ->orderBy('date')
+            ->get();
+
+        $events = CalendarEvent::query()
+            ->where('year_id', $year->id)
+            ->orderBy('start_date')
+            ->orderBy('id')
             ->get();
 
         $periodById = AcademicPeriod::query()
@@ -360,6 +369,7 @@ final class ConfigurationService
                     'is_holiday' => (bool) $day->is_holiday,
                 ];
             })->values()->all(),
+            'events' => CalendarEventResource::collection($events)->resolve(),
         ];
     }
 

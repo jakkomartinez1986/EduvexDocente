@@ -13,9 +13,16 @@ new #[Title('Crear Periodo Academico')] class extends Component {
     public int $year_id = 0;
     public string $start_date = '';
     public string $end_date = '';
+    public ?string $exam_start_date = null;
+    public ?string $exam_end_date = null;
     public ?string $grading_open_date = null;
     public ?string $grading_close_date = null;
     public bool $is_supletorio = false;
+
+    public function mount(): void
+    {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+    }
 
     public function getYearsProperty()
     {
@@ -32,8 +39,10 @@ new #[Title('Crear Periodo Academico')] class extends Component {
             'year_id' => ['required', 'exists:scolar_years,id'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            'exam_start_date' => ['nullable', 'date'],
+            'exam_end_date' => ['nullable', 'date', 'after_or_equal:exam_start_date'],
             'grading_open_date' => ['nullable', 'date'],
-            'grading_close_date' => ['nullable', 'date', 'nullable_after_or_equal:grading_open_date'],
+            'grading_close_date' => ['nullable', 'date', 'after_or_equal:grading_open_date'],
             'is_supletorio' => ['boolean'],
         ];
     }
@@ -45,14 +54,26 @@ new #[Title('Crear Periodo Academico')] class extends Component {
             'year_id' => 'ano escolar',
             'start_date' => 'fecha de inicio',
             'end_date' => 'fecha de fin',
+            'exam_start_date' => 'inicio de exámenes',
+            'exam_end_date' => 'fin de exámenes',
             'grading_open_date' => 'apertura de calificaciones',
             'grading_close_date' => 'cierre de calificaciones',
             'is_supletorio' => 'es supletorio',
         ];
     }
 
+    protected function messages(): array
+    {
+        return [
+            'exam_end_date.after_or_equal' => 'La fecha de fin de exámenes debe ser igual o posterior al inicio de exámenes.',
+            'grading_close_date.after_or_equal' => 'El cierre de calificaciones debe ser igual o posterior a la apertura de calificaciones.',
+        ];
+    }
+
     public function save(): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->validate();
 
         AcademicPeriod::create([
@@ -60,6 +81,8 @@ new #[Title('Crear Periodo Academico')] class extends Component {
             'year_id' => $this->year_id,
             'start_date' => $this->start_date,
             'end_date' => $this->end_date,
+            'exam_start_date' => $this->exam_start_date ?: null,
+            'exam_end_date' => $this->exam_end_date ?: null,
             'grading_open_date' => $this->grading_open_date ?: null,
             'grading_close_date' => $this->grading_close_date ?: null,
             'is_supletorio' => $this->is_supletorio,
@@ -118,6 +141,23 @@ new #[Title('Crear Periodo Academico')] class extends Component {
                     <flux:label>{{ __('Fecha de Fin') }} *</flux:label>
                     <flux:input wire:model="end_date" type="date" />
                     @error('end_date') <flux:description class="text-red-500">{{ $message }}</flux:description> @enderror
+                </flux:field>
+            </div>
+        </div>
+
+        <div class="rounded-xl border border-zinc-200 dark:border-zinc-700 p-6">
+            <flux:heading size="md" class="mb-4">{{ __('Periodo de Exámenes') }}</flux:heading>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400 mb-4">{{ __('Rango de fechas de evaluaciones del trimestre. Se mostrará en el panel y el calendario escolar. Opcional.') }}</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <flux:field>
+                    <flux:label>{{ __('Inicio de Exámenes') }}</flux:label>
+                    <flux:input wire:model="exam_start_date" type="date" />
+                    @error('exam_start_date') <flux:description class="text-red-500">{{ $message }}</flux:description> @enderror
+                </flux:field>
+                <flux:field>
+                    <flux:label>{{ __('Fin de Exámenes') }}</flux:label>
+                    <flux:input wire:model="exam_end_date" type="date" />
+                    @error('exam_end_date') <flux:description class="text-red-500">{{ $message }}</flux:description> @enderror
                 </flux:field>
             </div>
         </div>

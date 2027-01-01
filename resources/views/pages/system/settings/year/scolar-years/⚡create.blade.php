@@ -12,6 +12,11 @@ new #[Title('Crear Año Escolar')] class extends Component {
     public ?string $start_date = null;
     public ?string $end_date = null;
 
+    public function mount(): void
+    {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+    }
+
     protected function rules(): array
     {
         return [
@@ -32,6 +37,8 @@ new #[Title('Crear Año Escolar')] class extends Component {
 
     public function save(): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->validate();
 
         ScolarYear::create([
