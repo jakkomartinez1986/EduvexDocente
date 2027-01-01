@@ -59,6 +59,14 @@ class ScolarYear extends Model
         return $this->hasMany(CalendarDay::class, 'year_id');
     }
 
+    /**
+     * @return HasMany<CalendarEvent, $this>
+     */
+    public function calendarEvents(): HasMany
+    {
+        return $this->hasMany(CalendarEvent::class, 'year_id');
+    }
+
     public function isActive(): bool
     {
         return $this->status === 1;

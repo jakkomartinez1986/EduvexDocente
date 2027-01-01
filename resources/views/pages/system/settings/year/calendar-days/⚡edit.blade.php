@@ -24,6 +24,8 @@ new #[Title('Editar Dia de Calendario')] class extends Component {
 
     public function mount(int $id): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->calendarDay = CalendarDay::findOrFail($id);
 
         $this->fill([
@@ -111,6 +113,8 @@ new #[Title('Editar Dia de Calendario')] class extends Component {
 
     public function update(): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->validate();
 
         $this->calendarDay->update([

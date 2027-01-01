@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $day_number
  * @property string|null $activity
  * @property bool $is_holiday
+ * @property bool $synced_non_working
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -29,6 +30,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'year_id', 'trimester_id', 'period', 'date', 'month_name',
     'day_name', 'week', 'day_number', 'activity', 'is_holiday',
+    'synced_non_working',
 ])]
 class CalendarDay extends Model
 {
@@ -44,6 +46,7 @@ class CalendarDay extends Model
             'week' => 'integer',
             'day_number' => 'integer',
             'is_holiday' => 'boolean',
+            'synced_non_working' => 'boolean',
         ];
     }
 

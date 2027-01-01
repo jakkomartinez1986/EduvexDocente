@@ -6,6 +6,7 @@ Route::view('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('dashboard', 'pages::dashboard.index')->name('dashboard');
+    Route::livewire('calendario', 'pages::calendar.index')->name('calendar.index');
 });
 
 require __DIR__.'/settings.php';

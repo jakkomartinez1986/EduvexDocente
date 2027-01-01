@@ -120,8 +120,8 @@ final class AttendanceSummaryService
                 throw new NotFoundHttpException('El período no es válido para el resumen de asistencias.');
             }
 
-            $dateFrom = $period->start_date ? Carbon::parse($period->start_date)->toDateString() : null;
-            $dateTo = $period->end_date ? Carbon::parse($period->end_date)->toDateString() : null;
+            $dateFrom = $period->start_date->toDateString();
+            $dateTo = $period->end_date->toDateString();
 
             return [
                 $dateFrom,

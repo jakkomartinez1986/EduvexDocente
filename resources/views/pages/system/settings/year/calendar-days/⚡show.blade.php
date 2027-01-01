@@ -14,6 +14,11 @@ new #[Title('Detalle de Dia de Calendario')] class extends Component {
         $this->calendarDayId = $id;
     }
 
+    public function canManage(): bool
+    {
+        return (bool) auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']);
+    }
+
     public function getCalendarDayProperty(): CalendarDay
     {
         return CalendarDay::query()
@@ -29,9 +34,11 @@ new #[Title('Detalle de Dia de Calendario')] class extends Component {
             <flux:text variant="subtle" class="mt-1">{{ __('Informacion completa del dia') }}</flux:text>
         </div>
         <div class="flex gap-2">
-            <flux:button href="{{ route('admin.settings.calendar-scolars.edit', $this->calendarDayId) }}" wire:navigate variant="primary">
-                <flux:icon.pencil /> {{ __('Editar') }}
-            </flux:button>
+            @if ($this->canManage())
+                <flux:button href="{{ route('admin.settings.calendar-scolars.edit', $this->calendarDayId) }}" wire:navigate variant="primary">
+                    <flux:icon.pencil /> {{ __('Editar') }}
+                </flux:button>
+            @endif
             <flux:button href="{{ route('admin.settings.calendar-scolars.index') }}" wire:navigate variant="ghost">
                 <flux:icon.arrow-left /> {{ __('Volver') }}
             </flux:button>

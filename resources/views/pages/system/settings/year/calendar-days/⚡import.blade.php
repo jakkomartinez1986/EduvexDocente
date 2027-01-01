@@ -46,6 +46,8 @@ new #[Title('Importar Calendario')] class extends Component {
 
     public function mount(): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->yearId = app(AcademicYearService::class)->getActiveYearId();
 
         $year = ScolarYear::find($this->yearId);
@@ -63,6 +65,8 @@ new #[Title('Importar Calendario')] class extends Component {
 
     public function processFile(): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->errorMessage = '';
         $this->validate();
 
@@ -91,6 +95,8 @@ new #[Title('Importar Calendario')] class extends Component {
 
     public function confirmImport(): void
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $this->errorMessage = '';
         $this->importing = true;
 
@@ -120,6 +126,8 @@ new #[Title('Importar Calendario')] class extends Component {
 
     public function downloadTemplate(): \Symfony\Component\HttpFoundation\StreamedResponse
     {
+        abort_unless(auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']), 403);
+
         $fileName = 'plantilla_calendario_' . date('Y-m-d') . '.xlsx';
         $contents = Excel::raw(new CalendarDaysTemplateExport, ExcelWriter::XLSX);
 

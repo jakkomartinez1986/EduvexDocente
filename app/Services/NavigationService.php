@@ -56,6 +56,14 @@ class NavigationService
      * asignaturas asignadas en el año activo. Si el usuario no es docente o no
      * tiene asignaturas, estos enlaces no deberían mostrarse en el menú.
      */
+    /**
+     * Todos los roles autenticados tienen acceso al calendario unificado.
+     */
+    private const ALL_AUTHENTICATED_ROLES = [
+        'SUPER-ADMIN', 'ADMIN', 'RECTOR', 'VICERRECTOR', 'INSPECTOR', 'DIR-AREA',
+        'DECE', 'TUTOR', 'DOCENTE', 'ESTUDIANTE', 'REPRESENTANTE',
+    ];
+
     private const TEACHER_DEPENDENT_NAMES = [
         'Libro Calificaciones',
         'Libro Asistencias',
@@ -115,6 +123,7 @@ class NavigationService
                 'icon' => 'home',
                 'links' => [
                     $this->link('Dashboard', 'home', 'Dashboard', $this->safeRoute('dashboard'), 'dashboard', ['SUPER-ADMIN', 'ADMIN', 'DOCENTE', 'TUTOR'], 'Dev', 'teal'),
+                    $this->link('Calendario Escolar', 'calendar-days', 'Calendario Escolar', $this->safeRoute('calendar.index'), 'calendar.index', self::ALL_AUTHENTICATED_ROLES),
                 ],
             ],
             'Docente' => [
@@ -187,7 +196,7 @@ class NavigationService
                 'links' => [
                     $this->link('Año Gestion', 'calendar-date-range', 'Año Gestion', $this->safeRoute('admin.settings.years.index'), 'admin.settings.years.*', ['SUPER-ADMIN', 'ADMIN']),
                     $this->link('Periodos', 'bars-arrow-up', 'Periodos', $this->safeRoute('admin.settings.trimesters.index'), 'admin.settings.trimesters.*', ['SUPER-ADMIN', 'ADMIN']),
-                    $this->link('Calendario', 'calendar-days', 'Calendario Escolar', $this->safeRoute('admin.settings.calendar-scolars.index'), 'admin.settings.calendar-scolars.*', ['SUPER-ADMIN', 'ADMIN']),
+                    $this->link('Días del Calendario', 'calendar-days', 'Días del Calendario', $this->safeRoute('admin.settings.calendar-scolars.index'), 'admin.settings.calendar-scolars.*', ['SUPER-ADMIN', 'ADMIN']),
                     $this->link('Conf. Calificaciones', 'adjustments-vertical', 'Conf. Calificaciones', $this->safeRoute('admin.settings.grading-schemes.index'), 'admin.settings.grading-schemes.*', ['SUPER-ADMIN', 'ADMIN']),
                     $this->link('Eval. Comportamental', 'sparkles', 'Evaluación Comportamental', $this->safeRoute('admin.settings.behavioral-evaluation.index'), 'admin.settings.behavioral-evaluation.*', ['SUPER-ADMIN', 'ADMIN']),
                 ],

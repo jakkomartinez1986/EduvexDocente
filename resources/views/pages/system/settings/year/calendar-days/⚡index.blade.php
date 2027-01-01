@@ -87,10 +87,10 @@ new #[Title('Calendario Escolar')] class extends Component
         $date = Carbon::parse($this->currentDate);
 
         return match ($this->viewMode) {
-            'month' => $date->format('F Y'),
-            'week' => $date->startOfWeek()->format('d M').' - '.$date->endOfWeek()->format('d M Y'),
-            'day' => $date->format('l, d F Y'),
-            default => $date->format('F Y'),
+            'month' => ucfirst($date->locale('es')->translatedFormat('F Y')),
+            'week' => ucfirst($date->copy()->startOfWeek(Carbon::MONDAY)->locale('es')->translatedFormat('j M')).' - '.ucfirst($date->copy()->endOfWeek(Carbon::SUNDAY)->locale('es')->translatedFormat('j M Y')),
+            'day' => ucfirst($date->locale('es')->translatedFormat('l, j \\d\\e F \\d\\e Y')),
+            default => ucfirst($date->locale('es')->translatedFormat('F Y')),
         };
     }
 
@@ -121,7 +121,8 @@ new #[Title('Calendario Escolar')] class extends Component
         $events = CalendarDay::query()
             ->with(['year', 'trimester'])
             ->when($this->yearFilter, fn ($q) => $q->where('year_id', $this->yearFilter))
-            ->whereBetween('date', [$startOfWeek, $endOfWeek])
+            ->whereDate('date', '>=', $startOfWeek->toDateString())
+            ->whereDate('date', '<=', $endOfWeek->toDateString())
             ->get()
             ->groupBy(fn ($item) => Carbon::parse($item->date)->format('Y-m-d'));
 
@@ -147,7 +148,8 @@ new #[Title('Calendario Escolar')] class extends Component
         $events = CalendarDay::query()
             ->with(['year', 'trimester'])
             ->when($this->yearFilter, fn ($q) => $q->where('year_id', $this->yearFilter))
-            ->whereBetween('date', [$startOfWeek, $endOfWeek])
+            ->whereDate('date', '>=', $startOfWeek->toDateString())
+            ->whereDate('date', '<=', $endOfWeek->toDateString())
             ->get()
             ->groupBy(fn ($item) => Carbon::parse($item->date)->format('Y-m-d'));
 
@@ -184,7 +186,7 @@ new #[Title('Calendario Escolar')] class extends Component
 
     public function canManage(): bool
     {
-        return auth()->user()->hasRole(['SUPER-ADMIN', 'ADMIN']);
+        return (bool) auth()->user()?->hasRole(['SUPER-ADMIN', 'ADMIN']);
     }
 
     public function getRecordsProperty()
@@ -217,18 +219,21 @@ new #[Title('Calendario Escolar')] class extends Component
                 {{ __('Visualización mensual del calendario académico') }}
             </flux:text>
         </div>
-        @if($this->canManage())
-        <div class="flex items-center gap-2 w-full md:w-auto">
-            <flux:button href="{{ route('admin.settings.calendar-scolars.import') }}" wire:navigate variant="ghost" size="sm">
-                <flux:icon.arrow-up-tray class="size-4" />
-                <span>{{ __('Importar') }}</span>
+        <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+            <flux:button href="{{ route('calendar.index') }}" wire:navigate variant="ghost" size="sm" icon="calendar-days">
+                <span>{{ __('Ver Calendario Unificado') }}</span>
             </flux:button>
-            <flux:button href="{{ route('admin.settings.calendar-scolars.create') }}" wire:navigate variant="primary" size="sm">
-                <flux:icon.plus class="size-4" />
-                <span>{{ __('Nuevo') }}</span>
-            </flux:button>
+            @if($this->canManage())
+                <flux:button href="{{ route('admin.settings.calendar-scolars.import') }}" wire:navigate variant="ghost" size="sm">
+                    <flux:icon.arrow-up-tray class="size-4" />
+                    <span>{{ __('Importar Días') }}</span>
+                </flux:button>
+                <flux:button href="{{ route('admin.settings.calendar-scolars.create') }}" wire:navigate variant="primary" size="sm">
+                    <flux:icon.plus class="size-4" />
+                    <span>{{ __('Nuevo Día') }}</span>
+                </flux:button>
+            @endif
         </div>
-        @endif
     </div>
 
     <!-- Controles de navegación estilo Google Calendar -->

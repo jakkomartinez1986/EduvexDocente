@@ -28,6 +28,12 @@ final class AcademicPeriodResource extends JsonResource
             'trimester_name' => $period->trimester_name,
             'start_date' => Carbon::parse($period->start_date)->toDateString(),
             'end_date' => Carbon::parse($period->end_date)->toDateString(),
+            'exam_start_date' => $period->exam_start_date
+                ? Carbon::parse($period->exam_start_date)->toDateString()
+                : null,
+            'exam_end_date' => $period->exam_end_date
+                ? Carbon::parse($period->exam_end_date)->toDateString()
+                : null,
             'grading_open_date' => $period->grading_open_date
                 ? Carbon::parse($period->grading_open_date)->toDateString()
                 : null,

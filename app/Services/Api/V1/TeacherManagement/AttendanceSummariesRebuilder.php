@@ -53,8 +53,8 @@ final class AttendanceSummariesRebuilder
 
     private function rebuildPeriod(int $yearId, AcademicPeriod $period): void
     {
-        $dateFrom = $period->start_date?->toDateString();
-        $dateTo = $period->end_date?->toDateString();
+        $dateFrom = $period->start_date->toDateString();
+        $dateTo = $period->end_date->toDateString();
 
         $schedulesByGrade = ClassSchedule::query()
             ->where('year_id', $yearId)

@@ -24,6 +24,7 @@ use App\Models\Setting\EducationalSettings\Shift;
 use App\Models\Setting\EducationalSettings\Subject;
 use App\Models\Setting\Messaging\ChannelConfiguration;
 use App\Models\Setting\YearSettings\AcademicPeriod;
+use App\Models\Setting\YearSettings\CalendarEvent;
 use App\Models\Setting\YearSettings\ScolarYear;
 use App\Models\StudentManagement\Academics\AcademicNotification;
 use App\Models\TeacherManagement\Academics\ClassSchedule;
@@ -32,6 +33,7 @@ use App\Models\User;
 use App\Observers\AcademicYearCacheObserver;
 use App\Observers\ActiveStudentStatusObserver;
 use App\Observers\AttendanceObserver;
+use App\Observers\CalendarEventObserver;
 use App\Observers\ChannelConfigurationCacheObserver;
 use App\Observers\ClassScheduleCacheObserver;
 use App\Observers\GradebookTombstoneObserver;
@@ -84,6 +86,7 @@ class AppServiceProvider extends ServiceProvider
 
         ScolarYear::observe(AcademicYearCacheObserver::class);
         AcademicPeriod::observe(AcademicYearCacheObserver::class);
+        CalendarEvent::observe(CalendarEventObserver::class);
         School::observe(SchoolCacheObserver::class);
 
         AcademicNotification::observe(NotificationCacheObserver::class);
